@@ -1,0 +1,1187 @@
+{
+ "note": "Invented, for the look-alike measurement. target: a bakery rule, or a key in extra. Cases are written to repeat a rule (copy, reword, para) or to share its vocabulary and differ (new).",
+ "extra": [
+  {
+   "key": "E1",
+   "area": "billing",
+   "title": "A refund goes back to the card it came from",
+   "rule": "A refund is paid to the original card, never to another one.",
+   "incident": "A refund landed on a staff card because the till kept the last card used."
+  },
+  {
+   "key": "E2",
+   "area": "billing",
+   "title": "Order totals are computed on the server",
+   "rule": "The server computes an order's total; a total sent by the browser is ignored.",
+   "incident": "A cart edited in the browser checked out at one pound."
+  },
+  {
+   "key": "E3",
+   "area": "billing",
+   "title": "Money is stored in whole pence",
+   "rule": "Amounts are stored as whole pence, never as floats.",
+   "incident": "A float total drifted by a penny across a week of receipts."
+  },
+  {
+   "key": "E4",
+   "area": "billing",
+   "title": "A payment retry carries the same idempotency key",
+   "rule": "A retried charge reuses the idempotency key of the first attempt.",
+   "incident": "A timeout retried a charge and took the money twice."
+  },
+  {
+   "key": "E5",
+   "area": "billing",
+   "title": "VAT is rounded per line, not per receipt",
+   "rule": "VAT is rounded on each line and the lines are summed.",
+   "incident": "The accountant's total differed from the till by three pence."
+  },
+  {
+   "key": "E6",
+   "area": "counter",
+   "title": "An order number is shown only after the payment clears",
+   "rule": "The confirmation screen shows the order number once the payment has cleared.",
+   "incident": "A customer left with a number for a declined card."
+  },
+  {
+   "key": "E7",
+   "area": "counter",
+   "title": "The online menu hides a sold-out loaf within a minute",
+   "rule": "A sold-out product leaves the online menu within sixty seconds.",
+   "incident": "Six people ordered the last sourdough."
+  },
+  {
+   "key": "E8",
+   "area": "counter",
+   "title": "A price change starts at midnight",
+   "rule": "A new price takes effect at midnight, not during trading.",
+   "incident": "Two customers in the queue paid different prices for one bun."
+  },
+  {
+   "key": "E9",
+   "area": "counter",
+   "title": "A customer's phone number never appears in a log",
+   "rule": "Phone numbers are stripped from every log line.",
+   "incident": "A support export carried two thousand phone numbers."
+  },
+  {
+   "key": "E10",
+   "area": "counter",
+   "title": "Two tills never hold the same cart",
+   "rule": "A cart is locked to the till that opened it.",
+   "incident": "Two tills sold the same reserved cake."
+  },
+  {
+   "key": "E11",
+   "area": "counter",
+   "title": "The order form keeps its text when the network drops",
+   "rule": "Text typed into the order form survives a lost connection.",
+   "incident": "A long wedding order vanished when the wifi blinked."
+  },
+  {
+   "key": "E12",
+   "area": "counter",
+   "title": "A discount code works once per order",
+   "rule": "One order accepts one use of a discount code.",
+   "incident": "A code pasted four times gave the cake away."
+  },
+  {
+   "key": "E13",
+   "area": "delivery",
+   "title": "A failed delivery returns to the shop, not to the depot",
+   "rule": "An undelivered box goes back to the shop it left.",
+   "incident": "A birthday cake spent the weekend in a depot."
+  },
+  {
+   "key": "E14",
+   "area": "delivery",
+   "title": "Drivers see the address only on the day",
+   "rule": "A driver's app shows an address on the delivery day and not before.",
+   "incident": "A driver called on a customer a week early."
+  },
+  {
+   "key": "E15",
+   "area": "delivery",
+   "title": "A route is recalculated when an order is cancelled",
+   "rule": "Cancelling an order recomputes the route it was on.",
+   "incident": "The van drove to a cancelled address."
+  },
+  {
+   "key": "E16",
+   "area": "delivery",
+   "title": "A delivery slot is held for ten minutes during checkout",
+   "rule": "Checkout holds a slot for ten minutes, then frees it.",
+   "incident": "Abandoned carts emptied Saturday's slots by Tuesday."
+  },
+  {
+   "key": "E17",
+   "area": "delivery",
+   "title": "The courier webhook is verified before it changes an order",
+   "rule": "A courier callback changes an order only after its signature is verified.",
+   "incident": "A forged callback marked a cake as delivered."
+  },
+  {
+   "key": "E18",
+   "area": "delivery",
+   "title": "Delivery status moves forward only",
+   "rule": "An order's delivery status never goes backwards.",
+   "incident": "A late event flipped a delivered box back to in transit."
+  },
+  {
+   "key": "E19",
+   "area": "delivery",
+   "title": "A postcode outside the zone is refused at checkout",
+   "rule": "Checkout refuses a postcode the vans do not reach.",
+   "incident": "An order was taken for an island."
+  },
+  {
+   "key": "E20",
+   "area": "kitchen",
+   "title": "The bake plan is built from confirmed orders only",
+   "rule": "Only confirmed orders count toward the bake plan.",
+   "incident": "The ovens baked for forty abandoned carts."
+  },
+  {
+   "key": "E21",
+   "area": "kitchen",
+   "title": "A recipe change gets a new version number",
+   "rule": "Changing a recipe creates a new version; the old one stays readable.",
+   "incident": "Nobody could say which hydration the good batch used."
+  },
+  {
+   "key": "E22",
+   "area": "kitchen",
+   "title": "Flour lots are recorded with the batch",
+   "rule": "Every batch records the lot number of its flour.",
+   "incident": "A recalled lot could not be traced to any loaf."
+  },
+  {
+   "key": "E23",
+   "area": "kitchen",
+   "title": "The oven sensor is read every thirty seconds",
+   "rule": "The oven's temperature sensor is polled every thirty seconds.",
+   "incident": "A slow poll missed a cold oven for ten minutes."
+  },
+  {
+   "key": "E24",
+   "area": "kitchen",
+   "title": "An allergen change reprints every label of that product",
+   "rule": "Changing a product's allergens reprints all of its labels.",
+   "incident": "Old labels stayed on the shelf after sesame was added."
+  },
+  {
+   "key": "E25",
+   "area": "kitchen",
+   "title": "A batch that fails the probe test is never sold",
+   "rule": "A batch below the probe temperature is thrown away.",
+   "incident": "An underbaked batch reached the shelf."
+  },
+  {
+   "key": "E26",
+   "area": "kitchen",
+   "title": "The kitchen screen shows times in local time",
+   "rule": "Times on the kitchen screen are local, never UTC.",
+   "incident": "The early shift started an hour late after the clocks changed."
+  },
+  {
+   "key": "E27",
+   "area": "kitchen",
+   "title": "Stock is decremented when the order is paid, not when it is placed",
+   "rule": "Stock falls when payment clears, not when the cart is created.",
+   "incident": "Abandoned carts showed the shop as sold out."
+  },
+  {
+   "key": "E28",
+   "area": "process",
+   "title": "A release is never shipped on a Friday",
+   "rule": "Nothing goes live on a Friday.",
+   "incident": "A Friday release broke the Saturday rush."
+  },
+  {
+   "key": "E29",
+   "area": "process",
+   "title": "Every outage gets a written note within two days",
+   "rule": "An outage is written up within two days.",
+   "incident": "Nobody remembered why the till went down twice."
+  },
+  {
+   "key": "E30",
+   "area": "process",
+   "title": "A migration has a way back",
+   "rule": "Every schema change comes with a tested rollback.",
+   "incident": "A column drop could not be undone during service."
+  },
+  {
+   "key": "E31",
+   "area": "process",
+   "title": "A test that fails twice is fixed or deleted, never retried",
+   "rule": "A flaky test is repaired or removed; the suite does not retry it.",
+   "incident": "Retries hid a real race for a month."
+  },
+  {
+   "key": "E32",
+   "area": "process",
+   "title": "A new supplier is tried on one product first",
+   "rule": "A new supplier starts with a single product.",
+   "incident": "A whole week's flour came in wet."
+  },
+  {
+   "key": "E33",
+   "area": "billing",
+   "title": "An invoice number is never reused",
+   "rule": "A cancelled invoice keeps its number; numbers are not reissued.",
+   "incident": "The auditor found two invoices with one number."
+  },
+  {
+   "key": "E34",
+   "area": "billing",
+   "title": "The daily export runs after the last till closes",
+   "rule": "The accounting export starts once every till is closed.",
+   "incident": "The export missed the evening's sales."
+  },
+  {
+   "key": "E35",
+   "area": "counter",
+   "title": "Search on the menu matches flour types",
+   "rule": "Menu search matches on the flour in a product.",
+   "incident": "Customers searching spelt found nothing."
+  },
+  {
+   "key": "E36",
+   "area": "counter",
+   "title": "The basket survives a page reload",
+   "rule": "A reload keeps the basket's contents.",
+   "incident": "A refresh emptied a basket of twelve items."
+  },
+  {
+   "key": "E37",
+   "area": "delivery",
+   "title": "The driver's phone gets the next stop, not the whole route",
+   "rule": "The driver app reveals one stop at a time.",
+   "incident": "A driver reordered the route and broke the chilled window."
+  },
+  {
+   "key": "E38",
+   "area": "kitchen",
+   "title": "A timer on the kitchen screen never resets itself",
+   "rule": "A running kitchen timer stops only when a person stops it.",
+   "incident": "A screen refresh reset a timer and a tray burned."
+  },
+  {
+   "key": "E39",
+   "area": "process",
+   "title": "A decision about prices is written down the same day",
+   "rule": "A price decision is recorded on the day it is made.",
+   "incident": "Two owners remembered two different prices."
+  },
+  {
+   "key": "E40",
+   "area": "process",
+   "title": "Nobody merges their own change to the till",
+   "rule": "A change to the till code is merged by a second person.",
+   "incident": "An unreviewed change closed the till at noon."
+  }
+ ],
+ "cases": [
+  {
+   "key": "copy1",
+   "kind": "copy",
+   "target": "RULE-12",
+   "area": "kitchen",
+   "title": "Gluten-free trays never share a rack",
+   "rule": "Gluten-free trays do not share a rack with wheat trays.",
+   "incident": "Crumbs from a wheat tray fell onto a gluten-free one.",
+   "split": "dev"
+  },
+  {
+   "key": "copy2",
+   "kind": "copy",
+   "target": "E3",
+   "area": "billing",
+   "title": "Money is stored in whole pence",
+   "rule": "Store every amount as whole pence.",
+   "incident": "A rounding bug appeared in the weekly report.",
+   "split": "held"
+  },
+  {
+   "key": "copy3",
+   "kind": "copy",
+   "target": "RULE-5",
+   "area": "delivery",
+   "title": "Delivery windows are twenty minutes",
+   "rule": "A delivery window is twenty minutes long.",
+   "incident": "Customers complained about a two hour window.",
+   "split": "dev"
+  },
+  {
+   "key": "copy4",
+   "kind": "copy",
+   "target": "E9",
+   "area": "counter",
+   "title": "A customer's phone number never appears in logs",
+   "rule": "Never write a customer phone number to a log.",
+   "incident": "A debug line printed a number.",
+   "split": "held"
+  },
+  {
+   "key": "copy5",
+   "kind": "copy",
+   "target": "RULE-7",
+   "area": "billing",
+   "title": "The till closes on the counted drawer",
+   "rule": "The till is closed from the counted drawer.",
+   "incident": "The evening total came from the screen, not the cash.",
+   "split": "dev"
+  },
+  {
+   "key": "copy6",
+   "kind": "copy",
+   "target": "E18",
+   "area": "delivery",
+   "title": "Delivery status only moves forward",
+   "rule": "Delivery status moves forward and never back.",
+   "incident": "An old event undid a delivered order.",
+   "split": "held"
+  },
+  {
+   "key": "copy7",
+   "kind": "copy",
+   "target": "RULE-26",
+   "area": "kitchen",
+   "title": "The fire blanket is checked every Monday",
+   "rule": "Check the fire blanket on Mondays.",
+   "incident": "The blanket had been missing for a month.",
+   "split": "dev"
+  },
+  {
+   "key": "copy8",
+   "kind": "copy",
+   "target": "E30",
+   "area": "process",
+   "title": "Every migration has a way back",
+   "rule": "A migration ships with its way back.",
+   "incident": "A failed schema change blocked the morning.",
+   "split": "held"
+  },
+  {
+   "key": "copy9",
+   "kind": "copy",
+   "target": "RULE-20",
+   "area": "counter",
+   "title": "The door sign matches what is left",
+   "rule": "The door sign shows what is actually left.",
+   "incident": "The sign offered croissants at four o'clock.",
+   "split": "dev"
+  },
+  {
+   "key": "copy10",
+   "kind": "copy",
+   "target": "E22",
+   "area": "kitchen",
+   "title": "Flour lots are recorded with each batch",
+   "rule": "Each batch records its flour lot.",
+   "incident": "A supplier recall took a day to trace.",
+   "split": "held"
+  },
+  {
+   "key": "copy11",
+   "kind": "copy",
+   "target": "RULE-27",
+   "area": "billing",
+   "title": "A preorder is not baked until its deposit is in",
+   "rule": "No deposit, no baking for a preorder.",
+   "incident": "A big preorder was baked and never collected.",
+   "split": "dev"
+  },
+  {
+   "key": "copy12",
+   "kind": "copy",
+   "target": "E12",
+   "area": "counter",
+   "title": "A discount code works once in an order",
+   "rule": "A discount code applies once per order.",
+   "incident": "A customer stacked the same code.",
+   "split": "held"
+  },
+  {
+   "key": "reword1",
+   "kind": "reword",
+   "target": "RULE-1",
+   "area": "kitchen",
+   "title": "Loaves go on the scale before they are wrapped",
+   "rule": "Weigh each loaf before wrapping it.",
+   "incident": "A wrapped loaf turned out light.",
+   "split": "dev"
+  },
+  {
+   "key": "reword2",
+   "kind": "reword",
+   "target": "E2",
+   "area": "billing",
+   "title": "The browser never decides what an order costs",
+   "rule": "Ignore any total the browser sends; compute the order total on the server.",
+   "incident": "A tampered request paid one pound.",
+   "split": "held"
+  },
+  {
+   "key": "reword3",
+   "kind": "reword",
+   "target": "RULE-14",
+   "area": "billing",
+   "title": "Refunds must say which loaf and which day",
+   "rule": "Every refund records the loaf and the date.",
+   "incident": "A refund could not be matched to a sale.",
+   "split": "dev"
+  },
+  {
+   "key": "reword4",
+   "kind": "reword",
+   "target": "E4",
+   "area": "billing",
+   "title": "Retried charges reuse the key of the first try",
+   "rule": "A charge that is retried keeps its first idempotency key.",
+   "incident": "A customer was charged twice after a timeout.",
+   "split": "held"
+  },
+  {
+   "key": "reword5",
+   "kind": "reword",
+   "target": "RULE-17",
+   "area": "delivery",
+   "title": "Fix the van's route before loading any box",
+   "rule": "The route is settled before the first box goes on the van.",
+   "incident": "The van was packed for the wrong order of stops.",
+   "split": "dev"
+  },
+  {
+   "key": "reword6",
+   "kind": "reword",
+   "target": "E7",
+   "area": "counter",
+   "title": "Sold-out items must disappear from the menu quickly",
+   "rule": "A product that sells out is hidden from the online menu in under a minute.",
+   "incident": "People kept ordering a sold-out loaf.",
+   "split": "held"
+  },
+  {
+   "key": "reword7",
+   "kind": "reword",
+   "target": "RULE-2",
+   "area": "kitchen",
+   "title": "Labels list all the flours in a bin",
+   "rule": "An allergen label names each flour held in the bin.",
+   "incident": "Rye was left off a mixed bin's label.",
+   "split": "dev"
+  },
+  {
+   "key": "reword8",
+   "kind": "reword",
+   "target": "E17",
+   "area": "delivery",
+   "title": "Verify the courier's signature before updating an order",
+   "rule": "An order changes on a courier webhook only once the signature checks out.",
+   "incident": "A fake delivery event was accepted.",
+   "split": "held"
+  },
+  {
+   "key": "reword9",
+   "kind": "reword",
+   "target": "RULE-11",
+   "area": "counter",
+   "title": "Same-day orders close at 14:00",
+   "rule": "No same-day order is taken after 14:00.",
+   "incident": "An order came in at four for that evening.",
+   "split": "dev"
+  },
+  {
+   "key": "reword10",
+   "kind": "reword",
+   "target": "E27",
+   "area": "kitchen",
+   "title": "Paying for an order is what reduces stock",
+   "rule": "Reduce stock on payment, not on order creation.",
+   "incident": "Unpaid carts held all the stock.",
+   "split": "held"
+  },
+  {
+   "key": "reword11",
+   "kind": "reword",
+   "target": "RULE-16",
+   "area": "delivery",
+   "title": "Two people box a wedding cake",
+   "rule": "A wedding cake takes two people to box.",
+   "incident": "One person dropped a tier.",
+   "split": "dev"
+  },
+  {
+   "key": "reword12",
+   "kind": "reword",
+   "target": "E11",
+   "area": "counter",
+   "title": "A dropped connection does not lose what was typed in the form",
+   "rule": "The order form must keep typed text across a network drop.",
+   "incident": "Typed notes vanished on the train.",
+   "split": "held"
+  },
+  {
+   "key": "reword13",
+   "kind": "reword",
+   "target": "RULE-13",
+   "area": "kitchen",
+   "title": "Feed the starter at the same time each day",
+   "rule": "The starter gets fed at the same hour every day.",
+   "incident": "The starter went slack after a late feed.",
+   "split": "dev"
+  },
+  {
+   "key": "reword14",
+   "kind": "reword",
+   "target": "E31",
+   "area": "process",
+   "title": "Flaky tests get fixed or removed, not retried",
+   "rule": "Do not retry a failing test: fix it or delete it.",
+   "incident": "A retry loop masked a bug.",
+   "split": "held"
+  },
+  {
+   "key": "reword15",
+   "kind": "reword",
+   "target": "RULE-15",
+   "area": "counter",
+   "title": "Board prices and till prices are the same",
+   "rule": "The prices on the board match those in the till.",
+   "incident": "The board was a pound cheaper than the till.",
+   "split": "dev"
+  },
+  {
+   "key": "reword16",
+   "kind": "reword",
+   "target": "E16",
+   "area": "delivery",
+   "title": "Checkout reserves a delivery slot for ten minutes",
+   "rule": "A delivery slot stays held for ten minutes while the customer pays.",
+   "incident": "Slots disappeared during payment.",
+   "split": "held"
+  },
+  {
+   "key": "para1",
+   "kind": "para",
+   "target": "RULE-1",
+   "area": "kitchen",
+   "title": "Check the mass of bread prior to packaging",
+   "rule": "Bread goes over the balance ahead of being sealed.",
+   "incident": "A customer's bloomer came up short.",
+   "split": "dev"
+  },
+  {
+   "key": "para2",
+   "kind": "para",
+   "target": "E1",
+   "area": "billing",
+   "title": "Money returns to the payer's original instrument",
+   "rule": "Reimburse people through the same plastic they used.",
+   "incident": "Cash was handed over for a contactless sale.",
+   "split": "held"
+  },
+  {
+   "key": "para3",
+   "kind": "para",
+   "target": "RULE-12",
+   "area": "kitchen",
+   "title": "Keep coeliac-safe bakes apart from everything else on the shelving",
+   "rule": "Wheat-free goods get their own shelf unit.",
+   "incident": "A coeliac customer was ill.",
+   "split": "dev"
+  },
+  {
+   "key": "para4",
+   "kind": "para",
+   "target": "E5",
+   "area": "billing",
+   "title": "Tax rounding happens for each item",
+   "rule": "Each row's duty is settled individually, then added up.",
+   "incident": "Totals disagreed by pennies.",
+   "split": "held"
+  },
+  {
+   "key": "para5",
+   "kind": "para",
+   "target": "RULE-3",
+   "area": "kitchen",
+   "title": "Note the reading first, then look inside",
+   "rule": "Pen goes to paper ahead of anyone cracking the hatch.",
+   "incident": "Heat was lost and nobody knew when.",
+   "split": "dev"
+  },
+  {
+   "key": "para6",
+   "kind": "para",
+   "target": "E10",
+   "area": "counter",
+   "title": "One basket belongs to one register",
+   "rule": "Registers cannot share an open sale.",
+   "incident": "A reserved gateau went to two buyers.",
+   "split": "held"
+  },
+  {
+   "key": "para7",
+   "kind": "para",
+   "target": "RULE-9",
+   "area": "kitchen",
+   "title": "Handover at the ovens takes a quarter of an hour",
+   "rule": "The incoming baker works alongside the outgoing one for fifteen minutes.",
+   "incident": "A tray was forgotten at handover.",
+   "split": "dev"
+  },
+  {
+   "key": "para8",
+   "kind": "para",
+   "target": "E13",
+   "area": "delivery",
+   "title": "Parcels nobody received come home to us",
+   "rule": "An unaccepted drop heads back to where it started.",
+   "incident": "A gateau sat in a warehouse.",
+   "split": "held"
+  },
+  {
+   "key": "para9",
+   "kind": "para",
+   "target": "RULE-25",
+   "area": "billing",
+   "title": "Gratuities are split per roster, not per login",
+   "rule": "Cash gifts from customers belong to everybody working that rota.",
+   "incident": "One cashier collected everything.",
+   "split": "dev"
+  },
+  {
+   "key": "para10",
+   "kind": "para",
+   "target": "E20",
+   "area": "kitchen",
+   "title": "Production quantities count only what was actually accepted",
+   "rule": "Unfinished baskets have no influence on how much dough is mixed.",
+   "incident": "We over-produced on a slow day.",
+   "split": "held"
+  },
+  {
+   "key": "para11",
+   "kind": "para",
+   "target": "RULE-6",
+   "area": "delivery",
+   "title": "Chill anything creamy on the road",
+   "rule": "Refrigerated cakes travel in cool packaging.",
+   "incident": "Buttercream melted on the way.",
+   "split": "dev"
+  },
+  {
+   "key": "para12",
+   "kind": "para",
+   "target": "E28",
+   "area": "process",
+   "title": "No go-live before the weekend",
+   "rule": "End of the week is not the time for production changes.",
+   "incident": "The Saturday rush met a fresh bug.",
+   "split": "held"
+  },
+  {
+   "key": "para13",
+   "kind": "para",
+   "target": "RULE-19",
+   "area": "kitchen",
+   "title": "Three trials before a loaf reaches the shelf",
+   "rule": "Any recipe we have not sold before is rehearsed thrice.",
+   "incident": "A new focaccia flopped.",
+   "split": "dev"
+  },
+  {
+   "key": "para14",
+   "kind": "para",
+   "target": "E33",
+   "area": "billing",
+   "title": "Billing references stay unique forever",
+   "rule": "A voided bill's reference is retired for good.",
+   "incident": "The tax office queried a duplicate.",
+   "split": "held"
+  },
+  {
+   "key": "para15",
+   "kind": "para",
+   "target": "RULE-24",
+   "area": "process",
+   "title": "People who complain hear back by evening",
+   "rule": "A grievance gets its reply before the day ends.",
+   "incident": "A review went up after a week of silence.",
+   "split": "dev"
+  },
+  {
+   "key": "para16",
+   "kind": "para",
+   "target": "E14",
+   "area": "delivery",
+   "title": "Couriers learn where to go only that morning",
+   "rule": "Customer locations stay hidden from the crew until the day itself.",
+   "incident": "Someone turned up early.",
+   "split": "held"
+  },
+  {
+   "key": "new1",
+   "kind": "new",
+   "target": null,
+   "area": "billing",
+   "title": "A refund over fifty pounds needs a manager",
+   "rule": "Refunds above fifty pounds are approved by a manager.",
+   "incident": "A large refund went out unnoticed.",
+   "split": "dev"
+  },
+  {
+   "key": "new2",
+   "kind": "new",
+   "target": null,
+   "area": "kitchen",
+   "title": "A gluten-free tray is washed before the first bake",
+   "rule": "Gluten-free trays are washed before the morning's first bake.",
+   "incident": "Yesterday's crumbs were still on a tray.",
+   "split": "held"
+  },
+  {
+   "key": "new3",
+   "kind": "new",
+   "target": null,
+   "area": "delivery",
+   "title": "The van is loaded in reverse stop order",
+   "rule": "Boxes go on the van in reverse order of the stops.",
+   "incident": "The first box was behind all the others.",
+   "split": "dev"
+  },
+  {
+   "key": "new4",
+   "kind": "new",
+   "target": null,
+   "area": "counter",
+   "title": "A price shown on the receipt includes VAT",
+   "rule": "Receipt prices include VAT.",
+   "incident": "A customer queried the tax.",
+   "split": "held"
+  },
+  {
+   "key": "new5",
+   "kind": "new",
+   "target": null,
+   "area": "billing",
+   "title": "A deposit is refunded if the shop cancels",
+   "rule": "When the shop cancels a preorder the deposit goes back in full.",
+   "incident": "A deposit was kept by mistake.",
+   "split": "dev"
+  },
+  {
+   "key": "new6",
+   "kind": "new",
+   "target": null,
+   "area": "kitchen",
+   "title": "A loaf is sliced only when the customer asks",
+   "rule": "Loaves are not sliced unless a customer asks.",
+   "incident": "A whole rack was sliced by mistake.",
+   "split": "held"
+  },
+  {
+   "key": "new7",
+   "kind": "new",
+   "target": null,
+   "area": "delivery",
+   "title": "A wedding cake is delivered the morning of the wedding",
+   "rule": "Wedding cakes leave on the morning of the wedding.",
+   "incident": "A cake sat overnight at a venue.",
+   "split": "dev"
+  },
+  {
+   "key": "new8",
+   "kind": "new",
+   "target": null,
+   "area": "counter",
+   "title": "The online menu shows allergens beside each product",
+   "rule": "Every product on the online menu lists its allergens.",
+   "incident": "A customer had to phone to ask.",
+   "split": "held"
+  },
+  {
+   "key": "new9",
+   "kind": "new",
+   "target": null,
+   "area": "billing",
+   "title": "The till prints a receipt for every card payment",
+   "rule": "Each card payment prints a receipt at the till.",
+   "incident": "A customer needed proof of payment.",
+   "split": "dev"
+  },
+  {
+   "key": "new10",
+   "kind": "new",
+   "target": null,
+   "area": "kitchen",
+   "title": "The oven door stays shut for the first ten minutes",
+   "rule": "Nobody opens the oven door in the first ten minutes.",
+   "incident": "A sponge collapsed.",
+   "split": "held"
+  },
+  {
+   "key": "new11",
+   "kind": "new",
+   "target": null,
+   "area": "process",
+   "title": "A review names the person who approved the change",
+   "rule": "Every review records who approved the change.",
+   "incident": "Nobody knew who said yes.",
+   "split": "dev"
+  },
+  {
+   "key": "new12",
+   "kind": "new",
+   "target": null,
+   "area": "kitchen",
+   "title": "Flour bins are refilled from the back",
+   "rule": "New flour goes to the back of the bin.",
+   "incident": "Old flour sat at the bottom for months.",
+   "split": "held"
+  },
+  {
+   "key": "new13",
+   "kind": "new",
+   "target": null,
+   "area": "delivery",
+   "title": "A customer may change the delivery address until noon",
+   "rule": "The delivery address can be changed until noon on the day.",
+   "incident": "A late change could not be routed.",
+   "split": "dev"
+  },
+  {
+   "key": "new14",
+   "kind": "new",
+   "target": null,
+   "area": "counter",
+   "title": "A standing order pauses during the holidays",
+   "rule": "Standing orders pause for the shop's holidays.",
+   "incident": "Bread was baked for a closed office.",
+   "split": "held"
+  },
+  {
+   "key": "new15",
+   "kind": "new",
+   "target": null,
+   "area": "billing",
+   "title": "Card fees are recorded per day",
+   "rule": "The card provider's fees are booked daily.",
+   "incident": "The month's fees could not be reconciled.",
+   "split": "dev"
+  },
+  {
+   "key": "new16",
+   "kind": "new",
+   "target": null,
+   "area": "kitchen",
+   "title": "The starter jar is labelled with its date",
+   "rule": "Each starter jar carries the date of its last feed.",
+   "incident": "Two jars were mixed up.",
+   "split": "held"
+  },
+  {
+   "key": "new17",
+   "kind": "new",
+   "target": null,
+   "area": "delivery",
+   "title": "A chilled bag is cleaned after each round",
+   "rule": "Chilled bags are cleaned after every delivery round.",
+   "incident": "A bag smelled of old cream.",
+   "split": "dev"
+  },
+  {
+   "key": "new18",
+   "kind": "new",
+   "target": null,
+   "area": "counter",
+   "title": "A cake order needs a pickup time",
+   "rule": "Every cake order records a pickup time.",
+   "incident": "A cake was ready three hours late.",
+   "split": "held"
+  },
+  {
+   "key": "new19",
+   "kind": "new",
+   "target": null,
+   "area": "process",
+   "title": "A shift starts with reading the night's notes",
+   "rule": "The early shift reads the night notes first.",
+   "incident": "A broken mixer was used again.",
+   "split": "dev"
+  },
+  {
+   "key": "new20",
+   "kind": "new",
+   "target": null,
+   "area": "billing",
+   "title": "Tips are paid out with the monthly wages",
+   "rule": "Pooled tips are paid with the monthly wages.",
+   "incident": "Staff asked where the tips went.",
+   "split": "held"
+  },
+  {
+   "key": "new21",
+   "kind": "new",
+   "target": null,
+   "area": "kitchen",
+   "title": "Label printers are cleaned on Fridays",
+   "rule": "Label printers get cleaned every Friday.",
+   "incident": "Labels came out smudged.",
+   "split": "dev"
+  },
+  {
+   "key": "new22",
+   "kind": "new",
+   "target": null,
+   "area": "delivery",
+   "title": "The driver photographs a box left at a door",
+   "rule": "A box left at a door is photographed.",
+   "incident": "A customer said nothing arrived.",
+   "split": "held"
+  },
+  {
+   "key": "new23",
+   "kind": "new",
+   "target": null,
+   "area": "counter",
+   "title": "The board shows today's bread by nine",
+   "rule": "Today's bread is on the board by nine.",
+   "incident": "The queue asked what was left.",
+   "split": "dev"
+  },
+  {
+   "key": "new24",
+   "kind": "new",
+   "target": null,
+   "area": "process",
+   "title": "A complaint about an allergen goes to the owner at once",
+   "rule": "An allergen complaint reaches the owner immediately.",
+   "incident": "A serious complaint waited until Monday.",
+   "split": "held"
+  },
+  {
+   "key": "new25",
+   "kind": "new",
+   "target": null,
+   "area": "billing",
+   "title": "An order total is shown before the card is asked for",
+   "rule": "The total is displayed before the customer pays.",
+   "incident": "A customer disputed the amount.",
+   "split": "dev"
+  },
+  {
+   "key": "new26",
+   "kind": "new",
+   "target": null,
+   "area": "counter",
+   "title": "A cart expires after thirty minutes",
+   "rule": "An idle cart is emptied after thirty minutes.",
+   "incident": "Old carts blocked stock.",
+   "split": "held"
+  },
+  {
+   "key": "new27",
+   "kind": "new",
+   "target": null,
+   "area": "billing",
+   "title": "Refunds are exported with the daily sales",
+   "rule": "The daily export lists refunds alongside sales.",
+   "incident": "The bookkeeper missed three refunds.",
+   "split": "dev"
+  },
+  {
+   "key": "new28",
+   "kind": "new",
+   "target": null,
+   "area": "delivery",
+   "title": "A route never crosses the river at rush hour",
+   "rule": "Routes avoid the bridge at rush hour.",
+   "incident": "A van sat in traffic for an hour.",
+   "split": "held"
+  },
+  {
+   "key": "new29",
+   "kind": "new",
+   "target": null,
+   "area": "kitchen",
+   "title": "An oven is preheated for forty minutes",
+   "rule": "Ovens preheat for forty minutes before the first tray.",
+   "incident": "The first tray baked unevenly.",
+   "split": "dev"
+  },
+  {
+   "key": "new30",
+   "kind": "new",
+   "target": null,
+   "area": "process",
+   "title": "A test covers every bug that reached a customer",
+   "rule": "A bug a customer saw gets a test.",
+   "incident": "The same bug came back.",
+   "split": "held"
+  },
+  {
+   "key": "new31",
+   "kind": "new",
+   "target": null,
+   "area": "counter",
+   "title": "A webhook failure is shown to the staff",
+   "rule": "Staff see a banner when a payment webhook fails.",
+   "incident": "Orders piled up unseen.",
+   "split": "dev"
+  },
+  {
+   "key": "new32",
+   "kind": "new",
+   "target": null,
+   "area": "billing",
+   "title": "The server logs every failed payment",
+   "rule": "Each failed payment is logged by the server without card details.",
+   "incident": "Nobody could count declines.",
+   "split": "held"
+  },
+  {
+   "key": "new33",
+   "kind": "new",
+   "target": null,
+   "area": "delivery",
+   "title": "A postcode lookup is cached for a day",
+   "rule": "Postcode lookups are cached for one day.",
+   "incident": "The lookup service was slow at checkout.",
+   "split": "dev"
+  },
+  {
+   "key": "new34",
+   "kind": "new",
+   "target": null,
+   "area": "kitchen",
+   "title": "A recipe card shows the hydration",
+   "rule": "Every recipe card states its hydration.",
+   "incident": "A new baker guessed.",
+   "split": "held"
+  },
+  {
+   "key": "new35",
+   "kind": "new",
+   "target": null,
+   "area": "counter",
+   "title": "Discount codes expire at the end of the month",
+   "rule": "A discount code stops working when the month ends.",
+   "incident": "A code from spring was still used in autumn.",
+   "split": "dev"
+  },
+  {
+   "key": "new36",
+   "kind": "new",
+   "target": null,
+   "area": "process",
+   "title": "A price decision is reviewed every quarter",
+   "rule": "Prices are reviewed once a quarter.",
+   "incident": "Costs rose unnoticed for a year.",
+   "split": "held"
+  },
+  {
+   "key": "new37",
+   "kind": "new",
+   "target": null,
+   "area": "kitchen",
+   "title": "The probe is calibrated monthly",
+   "rule": "The temperature probe is calibrated every month.",
+   "incident": "The probe read five degrees low.",
+   "split": "dev"
+  },
+  {
+   "key": "new38",
+   "kind": "new",
+   "target": null,
+   "area": "delivery",
+   "title": "Drivers rest for thirty minutes after four hours",
+   "rule": "A driver takes a thirty minute break after four hours.",
+   "incident": "A driver was exhausted by noon.",
+   "split": "held"
+  },
+  {
+   "key": "new39",
+   "kind": "new",
+   "target": null,
+   "area": "counter",
+   "title": "Phone orders are read back to the customer",
+   "rule": "Staff read a phone order back before ending the call.",
+   "incident": "A customer got rye instead of rice.",
+   "split": "dev"
+  },
+  {
+   "key": "new40",
+   "kind": "new",
+   "target": null,
+   "area": "billing",
+   "title": "An invoice is sent within a day of delivery",
+   "rule": "Invoices go out within a day of delivery.",
+   "incident": "An office paid a month late.",
+   "split": "held"
+  },
+  {
+   "key": "new41",
+   "kind": "new",
+   "target": null,
+   "area": "kitchen",
+   "title": "Sold-out loaves are noted for tomorrow's plan",
+   "rule": "Whatever sold out today is noted for tomorrow's bake plan.",
+   "incident": "We ran out of the same loaf twice.",
+   "split": "dev"
+  },
+  {
+   "key": "new42",
+   "kind": "new",
+   "target": null,
+   "area": "process",
+   "title": "A migration runs after closing time",
+   "rule": "Schema migrations run after the shop closes.",
+   "incident": "A lock froze the tills at lunch.",
+   "split": "held"
+  },
+  {
+   "key": "new43",
+   "kind": "new",
+   "target": null,
+   "area": "delivery",
+   "title": "The courier invoice is checked against the route log",
+   "rule": "Courier invoices are checked against the route log.",
+   "incident": "We paid for a journey nobody made.",
+   "split": "dev"
+  },
+  {
+   "key": "new44",
+   "kind": "new",
+   "target": null,
+   "area": "counter",
+   "title": "The order form asks for a phone number only for delivery",
+   "rule": "Collection orders do not ask for a phone number.",
+   "incident": "Customers abandoned the form.",
+   "split": "held"
+  },
+  {
+   "key": "new45",
+   "kind": "new",
+   "target": null,
+   "area": "kitchen",
+   "title": "Bin labels are replaced when a lot changes",
+   "rule": "A new flour lot gets a new bin label.",
+   "incident": "The label named last month's lot.",
+   "split": "dev"
+  },
+  {
+   "key": "new46",
+   "kind": "new",
+   "target": null,
+   "area": "billing",
+   "title": "Money from a cancelled order is returned within three days",
+   "rule": "A cancelled order is refunded within three days.",
+   "incident": "A customer waited two weeks.",
+   "split": "held"
+  }
+ ]
+}

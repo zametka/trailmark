@@ -1712,17 +1712,17 @@ fn add_suggests_narrows_or_either_when_the_words_overlap() {
     expect(&added, 0, "add");
     assert!(
         added
-            .stdout
+            .stderr
             .contains("trailmark link GUIDE-2.101 GUIDE-2.1 --rel narrows"),
         "{}",
-        added.stdout
+        added.stderr
     );
     assert!(
         added
-            .stdout
+            .stderr
             .contains("trailmark link GUIDE-2.101 GUIDE-2.1 --rel either"),
         "{}",
-        added.stdout
+        added.stderr
     );
 }
 
@@ -5275,7 +5275,7 @@ fn decisions_rank_with_rules_and_tags_lead_to_their_titles_words() {
     assert!(!out.stdout.contains("by tags' words"), "{}", out.stdout);
 }
 
-/// C23: `trailmark init` sets `[code] include = ["src/**"]`. A dead id in `lib/` was unreported,
+/// C23: `trailmark init` sets `[code] include = ["src/**", "tests/**"]`. A dead id in `lib/` was unreported,
 /// and `0 code references` was the only sign the scan had found nothing.
 #[test]
 fn a_code_scan_that_found_nothing_says_so() {
@@ -5315,7 +5315,7 @@ fn a_code_scan_that_found_nothing_says_so() {
     expect(&out, 0, "a warning does not fail");
     assert!(
         out.stdout
-            .contains("trail.toml: C23 warning: no file matched [code] include (src/**)"),
+            .contains("trail.toml: C23 warning: no file matched [code] include (src/**, tests/**)"),
         "{}",
         out.stdout
     );
@@ -5326,8 +5326,9 @@ fn a_code_scan_that_found_nothing_says_so() {
     write(&root.path, "src/a.ts", "const a = 1;\n");
     let out = trailmark(&root.path, &["check"]);
     assert!(
-        out.stdout
-            .contains("C23 warning: 1 file matched [code] include (src/**) and it cites no id"),
+        out.stdout.contains(
+            "C23 warning: 1 file matched [code] include (src/**, tests/**) and it cites no id"
+        ),
         "{}",
         out.stdout
     );
@@ -5335,7 +5336,9 @@ fn a_code_scan_that_found_nothing_says_so() {
     let out = trailmark(&root.path, &["check"]);
     assert!(
         out.stdout
-            .contains("C23 warning: 2 files matched [code] include (src/**) and none cites an id"),
+            .contains(
+                "C23 warning: 2 files matched [code] include (src/**, tests/**) and none cites an id; cite a rule's id at the line it protects"
+            ),
         "{}",
         out.stdout
     );
@@ -5346,7 +5349,11 @@ fn a_code_scan_that_found_nothing_says_so() {
     expect(&trailmark(&root.path, &["check", "--strict"]), 1, "strict");
 
     // Point `include` at the code: the dead id is reported, and the warning has gone.
-    replace(&toml, r#"include = ["src/**"]"#, r#"include = ["lib/**"]"#);
+    replace(
+        &toml,
+        r#"include = ["src/**", "tests/**"]"#,
+        r#"include = ["lib/**"]"#,
+    );
     let out = trailmark(&root.path, &["check"]);
     expect(&out, 1, "dead id");
     assert!(
@@ -5372,4 +5379,313 @@ fn a_code_scan_that_found_nothing_says_so() {
         "{}",
         out.stdout
     );
+}
+
+/// An `init`ed store with a loop P1, in a temp directory of its own.
+fn inited() -> Root {
+    static N: AtomicU64 = AtomicU64::new(0);
+    let path = std::env::temp_dir().join(format!(
+        "trail-inited-{}-{}",
+        std::process::id(),
+        N.fetch_add(1, Ordering::Relaxed)
+    ));
+    let _ = std::fs::remove_dir_all(&path);
+    std::fs::create_dir_all(&path).unwrap();
+    let root = Root { path };
+    expect(&trailmark(&root.path, &["init"]), 0, "init");
+    expect(
+        &trailmark(
+            &root.path,
+            &[
+                "add",
+                "loop",
+                "P1",
+                "--title",
+                "First",
+                "--item",
+                "none",
+                "--platform",
+                "docs",
+            ],
+        ),
+        0,
+        "add loop",
+    );
+    root
+}
+
+/// The `--part` arguments for a rule, written beside the store.
+fn rule_parts(root: &Root, rule: &str) -> [String; 4] {
+    write(&root.path, ".parts/incident.md", "A morning went wrong.\n");
+    write(&root.path, ".parts/rule.md", &format!("{rule}\n"));
+    let at = |name: &str| root.path.join(".parts").join(name).display().to_string();
+    [
+        "--part".to_string(),
+        format!("incident={}", at("incident.md")),
+        "--part".to_string(),
+        format!("rule={}", at("rule.md")),
+    ]
+}
+
+fn add_rule(root: &Root, title: &str, area: &str, rule: &str) -> trailmark::Outcome {
+    let parts = rule_parts(root, rule);
+    let mut args = vec![
+        "add", "rule", "--for", "P1", "--title", title, "--areas", area,
+    ];
+    args.extend(parts.iter().map(String::as_str));
+    trailmark(&root.path, &args)
+}
+
+fn minted(out: &trailmark::Outcome) -> String {
+    out.stdout.lines().next().unwrap().to_string()
+}
+
+/// The agent adding a rule does not remember the last session. The old line needed four long
+/// shared words in a shared area, so a word-for-word copy of a short rule passed in silence.
+#[test]
+fn add_warns_when_a_rule_reads_like_a_live_one() {
+    let root = inited();
+    let first = add_rule(
+        &root,
+        "Names stay stable",
+        "app",
+        "A saved name stays as it is.",
+    );
+    expect(&first, 0, "first rule");
+    assert_eq!(first.stderr, "", "nothing to compare it to");
+
+    let copy = add_rule(
+        &root,
+        "Names stay stable",
+        "process",
+        "A saved name stays as it is.",
+    );
+    expect(&copy, 0, "a warning refuses nothing");
+    assert!(
+        copy.stderr.contains("  RULE-1  Names stay stable\n"),
+        "id and title, across areas: {}",
+        copy.stderr
+    );
+    assert!(copy.stderr.starts_with("warning: RULE-2 is written"));
+    assert!(
+        copy.stderr.contains("trailmark retire RULE-2 --why")
+            && copy.stderr.contains("--rel narrows")
+            && copy.stderr.contains("--rel either"),
+        "{}",
+        copy.stderr
+    );
+    assert!(root.path.join("docs/records/rules/2.md").exists());
+
+    // Different words on another subject stay quiet, and so does a shared word alone.
+    let other = add_rule(
+        &root,
+        "Ovens preheat for forty minutes",
+        "app",
+        "Preheat the oven for forty minutes.",
+    );
+    expect(&other, 0, "unrelated");
+    assert_eq!(other.stderr, "");
+    let one_word = add_rule(&root, "Names", "app", "Pending.");
+    expect(&one_word, 0, "one word");
+    assert_eq!(one_word.stderr, "");
+
+    // JSON stays one object on stdout. The warning does not depend on the format.
+    let parts = rule_parts(&root, "A saved name stays as it is.");
+    let mut args = vec![
+        "add",
+        "rule",
+        "--for",
+        "P1",
+        "--title",
+        "Names stay stable",
+        "--areas",
+        "app",
+        "--format",
+        "json",
+    ];
+    args.extend(parts.iter().map(String::as_str));
+    let json = trailmark(&root.path, &args);
+    expect(&json, 0, "json");
+    assert!(json.stdout.starts_with("{\"id\":"), "{}", json.stdout);
+    assert_eq!(json.stdout.lines().count(), 1, "{}", json.stdout);
+    assert!(json.stderr.contains("  RULE-1  "), "{}", json.stderr);
+}
+
+/// A long rule's own score is large, so a repeat of it never reaches half of it. The title is one
+/// line whatever the rule's length, so a repeated title still warns.
+#[test]
+fn a_long_rule_repeated_under_its_title_still_warns() {
+    let root = inited();
+    let first = add_rule(
+        &root,
+        "Refunds name the loaf and the day",
+        "app",
+        "Every refund names the loaf and the day. The till prints both on the slip, the \
+         manager signs it at close, the sheet goes in the blue folder, and the folder is kept \
+         for a year because the accountant asks for it every spring.",
+    );
+    expect(&first, 0, "first");
+    let again = add_rule(
+        &root,
+        "Refunds name the loaf and the day",
+        "app",
+        "Write the bread and the date on a return. A second person checks the entry during \
+         the evening count, stock is put back on the shelf record, and anything odd waits \
+         on the owner's drawer until Monday morning, then gets filed with the receipts.",
+    );
+    expect(&again, 0, "again");
+    assert!(
+        again
+            .stderr
+            .contains("  RULE-1  Refunds name the loaf and the day\n"),
+        "{}",
+        again.stderr
+    );
+}
+
+/// The warning's own advice has to end clean: a loop's `learned` list is what it wrote, not a
+/// stale citation.
+#[test]
+fn retiring_a_repeat_ends_with_a_clean_check() {
+    let root = inited();
+    let first = add_rule(
+        &root,
+        "Names stay stable",
+        "app",
+        "A saved name stays as it is.",
+    );
+    let copy = add_rule(
+        &root,
+        "Names stay stable",
+        "app",
+        "A saved name stays as it is.",
+    );
+    assert!(copy.stderr.contains("RULE-1"), "{}", copy.stderr);
+    write(&root.path, "src/a.ts", &format!("// {}\n", minted(&first)));
+    let id = minted(&copy);
+    expect(
+        &trailmark(&root.path, &["retire", &id, "--why", "repeats RULE-1"]),
+        0,
+        "retire",
+    );
+    let out = trailmark(&root.path, &["check"]);
+    expect(&out, 0, "check");
+    assert!(
+        out.stdout.starts_with("0 errors, 0 warnings"),
+        "{}",
+        out.stdout
+    );
+
+    // A retired rule is no longer something to read like.
+    let again = add_rule(
+        &root,
+        "Keep names stable",
+        "app",
+        "A saved name stays as it is.",
+    );
+    expect(&again, 0, "again");
+    assert!(again.stderr.contains("RULE-1"), "{}", again.stderr);
+    assert!(!again.stderr.contains(&id), "{}", again.stderr);
+}
+
+/// C24: a rule cited nowhere waits to be found, so `check` says which. It is one line however
+/// many there are, and a rule can be meant to stand uncited, so it never fails.
+#[test]
+fn check_names_rules_no_code_cites_on_one_line() {
+    let root = inited();
+    let toml = root.path.join("trail.toml");
+    let mut ids = Vec::new();
+    for (title, rule) in [
+        ("Ovens preheat for forty minutes", "Preheat first."),
+        ("Refunds name the loaf", "Say which loaf."),
+        ("Vans leave at seven", "The van is gone by seven."),
+        ("Tips are pooled", "Share the tips."),
+        ("Bins carry labels", "Label each bin."),
+        ("Scales are zeroed daily", "Zero the scale."),
+        ("Drawers are counted", "Count the drawer."),
+        ("Boards match tills", "Prices agree."),
+    ] {
+        ids.push(minted(&add_rule(&root, title, "app", rule)));
+    }
+
+    // Nothing cited at all: C23 speaks for the scan, and one warning is enough.
+    let out = trailmark(&root.path, &["check"]);
+    assert!(out.stdout.contains("C23"), "{}", out.stdout);
+    assert!(!out.stdout.contains("C24"), "{}", out.stdout);
+
+    write(&root.path, "src/a.ts", &format!("// {}\n", ids[0]));
+    let out = trailmark(&root.path, &["check"]);
+    expect(&out, 0, "a warning does not fail");
+    let lines: Vec<&str> = out.stdout.lines().filter(|l| l.contains("C24")).collect();
+    assert_eq!(lines.len(), 1, "one line: {}", out.stdout);
+    assert!(
+        lines[0].starts_with(
+            "trail.toml: C24 warning: 7 of 8 live rules are cited by no code: RULE-2, RULE-3, RULE-4, RULE-5, RULE-6 and 2 more; "
+        ),
+        "{}",
+        lines[0]
+    );
+
+    // `--strict` fails on warnings. This one is not a defect, so it stays out of that.
+    let out = trailmark(&root.path, &["check", "--strict"]);
+    expect(&out, 0, "strict");
+    assert!(out.stdout.contains("C24"), "{}", out.stdout);
+
+    // A test counts as code: a rule that became a test is cited there.
+    write(&root.path, "tests/b.test.ts", &format!("// {}\n", ids[1]));
+    let out = trailmark(&root.path, &["check"]);
+    assert!(out.stdout.contains("C24 warning: 6 of 8"), "{}", out.stdout);
+
+    // A waiver names one rule, and `check` prints it.
+    write(
+        &root.path,
+        "docs/records/_migration/waivers.toml",
+        "[[waiver]]\ncode = \"C24\"\nwritten = \"RULE-3\"\nby = \"the author\"\ndate = \"2026-03-02\"\nwhy = \"counted by hand\"\n",
+    );
+    let out = trailmark(&root.path, &["check"]);
+    assert!(out.stdout.contains("C24 warning: 5 of 7"), "{}", out.stdout);
+    assert!(out.stdout.contains("waived C24"), "{}", out.stdout);
+
+    // `paths = []` says an area holds no code, so its rules protect no line.
+    let process = add_rule(&root, "Reviews stay kind", "process", "Be kind in reviews.");
+    let out = trailmark(&root.path, &["check"]);
+    assert!(out.stdout.contains("C24 warning: 5 of 7"), "{}", out.stdout);
+    assert!(!out.stdout.contains(&minted(&process)), "{}", out.stdout);
+
+    // Leaving `paths` out says nothing, the same way leaving `include` out does.
+    let text = std::fs::read_to_string(&toml).unwrap();
+    let area = text
+        .lines()
+        .find(|l| l.starts_with("process = "))
+        .unwrap()
+        .to_string();
+    replace(&toml, &area, r#"process = { keywords = ["review"] }"#);
+    let out = trailmark(&root.path, &["check"]);
+    assert!(out.stdout.contains("C24 warning: 6 of 8"), "{}", out.stdout);
+
+    // A retired rule is not live, and `include = []` says there is no code to cite it.
+    expect(
+        &trailmark(&root.path, &["retire", &ids[7], "--why", "gone"]),
+        0,
+        "retire",
+    );
+    let out = trailmark(&root.path, &["check"]);
+    assert!(out.stdout.contains("C24 warning: 5 of 7"), "{}", out.stdout);
+    replace(&toml, r#"include = ["src/**", "tests/**"]"#, "include = []");
+    let out = trailmark(&root.path, &["check"]);
+    assert!(!out.stdout.contains("C24 warning"), "{}", out.stdout);
+}
+
+#[test]
+fn the_agents_block_teaches_the_line_before_the_search() {
+    let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let block = std::fs::read_to_string(manifest.join("adapters/generic/agents-block.md")).unwrap();
+    let why = block.find("trailmark why <file>:<line>").expect("why");
+    let find = block.find("trailmark find <words>").expect("find");
+    let context = block.find("trailmark context").expect("context");
+    assert!(why < find && find < context, "{block}");
+    assert!(block.contains("at the line the rule protects"), "{block}");
+    let root = inited();
+    let agents = std::fs::read_to_string(root.path.join("AGENTS.md")).unwrap();
+    assert_eq!(agents, block, "init writes the block as it is");
 }

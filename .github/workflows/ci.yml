@@ -31,6 +31,7 @@ jobs:
           export RUSTFLAGS="--remap-path-prefix=${HOME}/.cargo/registry=/cargo/registry --remap-path-prefix=${HOME}/.cargo/git=/cargo/git --remap-path-prefix=${HOME}/.rustup=/rustup --remap-path-prefix=${GITHUB_WORKSPACE}=/trailmark"
           cargo build --release
           python3 -I eval/trail_eval.py synthetic target/release/trailmark --random 20
+          python3 -I eval/lookalike_eval.py target/release/trailmark
           if strings target/release/trailmark | grep -E '/Users/|/home/'; then
             echo "release binary embeds a home path"
             exit 1

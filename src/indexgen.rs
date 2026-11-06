@@ -572,7 +572,7 @@ fn core_markdown(store: &Store, cites: &BTreeMap<String, usize>) -> (String, usi
         "Rules, decisions and reports are records with ids. Never read a whole document. Ask:\n",
     );
     body.push_str("  trailmark context \"<your task>\"   ·   trailmark show <id>   ·   trailmark find <words>   ·   trailmark add rule|open …   ·   trailmark check\n");
-    body.push_str("Cite ids in code comments and commit messages.\n\n");
+    body.push_str("Cite a rule's id at the line it protects, and in commit messages. Before changing a cited line: trailmark why <file>:<line>.\n\n");
 
     let scheme = id::scheme();
     let pinned_id = format!("{}-1", scheme.charter);

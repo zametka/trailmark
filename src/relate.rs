@@ -10,7 +10,7 @@ use crate::id::Id;
 use crate::record::{self, is_tombstone, Record};
 use crate::search;
 use crate::store::Store;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 pub const NARROW_CAP: usize = 5;
 
@@ -293,42 +293,133 @@ pub fn why_lines(store: &Store, rec: &Record) -> String {
     out
 }
 
-pub fn suggestions(store: &Store, rec: &Record) -> Vec<String> {
+/// A convention reads like another when the other scores at least this share of what the new
+/// one scores against its own words. Dividing by its own score keeps one line working on any
+/// store: a raw BM25 score grows with the store, and the best cut-off for `find`'s moved from 13
+/// at 68 rules to 23 at 5,068. Chosen on the dev half of `eval/data/lookalike.json`.
+const LOOK_ALIKE: f64 = 0.5;
+
+/// The same share for the title's words alone. A long rule's own score is large, so a repeat of
+/// it never reaches `LOOK_ALIKE`: with five sentences of explanation, near-copies found fell
+/// from 6 of 6 to 1 of 6. A title is one line whatever the rule's length, and this held 6 of 6.
+const LOOK_ALIKE_TITLE: f64 = 0.7;
+
+/// One shared word is a subject, not a likeness.
+const LOOK_ALIKE_MIN_SHARED: usize = 2;
+
+const LOOK_ALIKE_MAX: usize = 3;
+
+/// The stems of a convention's rule, without the words of its template: every rule carries
+/// `> **Rule.**`, and an unwritten one says `Pending.`, so those words are shared by all of them.
+fn stated_terms(rec: &Record) -> Vec<String> {
+    let template = search::terms("Rule Decision Pending");
+    search::terms(&normative(rec))
+        .into_iter()
+        .filter(|t| !template.contains(t))
+        .collect()
+}
+
+/// Each record's share of what `me` scores for `query`. Empty when `me` scores nothing.
+fn shares_of_own(
+    docs: &[(String, Vec<String>)],
+    me: &str,
+    query: &[String],
+) -> HashMap<String, f64> {
+    let scored = search::bm25(docs, query);
+    let own = scored
+        .iter()
+        .find(|(id, _)| id == me)
+        .map_or(0.0, |(_, score)| *score);
+    if own <= 0.0 {
+        return HashMap::new();
+    }
+    scored
+        .into_iter()
+        .map(|(id, score)| (id, score / own))
+        .collect()
+}
+
+/// The live conventions that read like `rec`, closest first, at most three. `rec` is already in
+/// the store. Its words are its title and rule, not the story of its incident, whose words are
+/// whatever happened that day. Words only, so a rule said in other words is not found: that is
+/// the limit `eval/lookalike_eval.py` measures, not a threshold to tune away.
+pub fn look_alikes<'a>(store: &'a Store, rec: &Record) -> Vec<&'a Record> {
     if !convention(rec) {
         return Vec::new();
     }
-    let mine = notable(rec);
-    if mine.len() < 4 {
-        return Vec::new();
-    }
-    let mut hits: Vec<(usize, String)> = Vec::new();
-    for other in &store.records {
-        if other.id_str() == rec.id_str() || !convention(other) || !live(other) {
-            continue;
-        }
-        if !areas_touch(rec, other) {
-            continue;
-        }
-        if already_related(rec, other) {
-            continue;
-        }
-        let theirs = notable(other);
-        let shared = mine.intersection(&theirs).count();
-        let smaller = mine.len().min(theirs.len());
-        if shared >= 4 && shared * 2 >= smaller {
-            hits.push((shared, other.id_str()));
+    let me = rec.id_str();
+    let title_words = search::query_terms(rec.title());
+    let mut words = title_words.clone();
+    for word in stated_terms(rec) {
+        if !words.contains(&word) && !search::is_stop(&word) {
+            words.push(word);
         }
     }
-    hits.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
-    hits.truncate(3);
-    hits.into_iter()
-        .map(|(_, id)| {
-            format!(
-                "{me} shares words with {id}. If this rewrites part of it: trailmark link {me} {id} --rel narrows. If both are accepted and they disagree: trailmark link {me} {id} --rel either.",
-                me = rec.id_str()
-            )
+    let docs: Vec<(String, Vec<String>)> = store
+        .records
+        .iter()
+        .filter(|r| convention(r) && live(r))
+        .filter(|r| r.id_str() == me || !already_related(rec, r))
+        .map(|r| {
+            let title = search::terms(r.title());
+            let mut tokens = title.clone();
+            tokens.extend(title.iter().cloned());
+            tokens.extend(title);
+            tokens.extend(stated_terms(r));
+            (r.id_str(), tokens)
         })
+        .collect();
+    let all = shares_of_own(&docs, &me, &words);
+    let title = shares_of_own(&docs, &me, &title_words);
+    let wanted: BTreeSet<&String> = words.iter().collect();
+    let mut hits: Vec<(f64, &String)> = docs
+        .iter()
+        .filter(|(id, _)| *id != me)
+        .filter_map(|(id, tokens)| {
+            let by_all = all.get(id).copied().unwrap_or(0.0);
+            let by_title = title.get(id).copied().unwrap_or(0.0);
+            if by_all < LOOK_ALIKE && by_title < LOOK_ALIKE_TITLE {
+                return None;
+            }
+            let shared: BTreeSet<&String> = tokens.iter().filter(|t| wanted.contains(t)).collect();
+            (shared.len() >= LOOK_ALIKE_MIN_SHARED).then_some((by_all.max(by_title), id))
+        })
+        .collect();
+    hits.sort_by(|a, b| {
+        b.0.partial_cmp(&a.0)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then(a.1.cmp(b.1))
+    });
+    hits.into_iter()
+        .take(LOOK_ALIKE_MAX)
+        .filter_map(|(_, id)| store.get(id))
         .collect()
+}
+
+/// What `add` prints when the new convention reads like one the store holds. It is written
+/// either way: a warning, with the commands to copy.
+pub fn suggestions(store: &Store, rec: &Record) -> Vec<String> {
+    let alike = look_alikes(store, rec);
+    let Some(first) = alike.first() else {
+        return Vec::new();
+    };
+    let me = rec.id_str();
+    let them = first.id_str();
+    let mut out = vec![format!(
+        "warning: {me} is written, and it reads like what the store already holds:"
+    )];
+    out.extend(
+        alike
+            .iter()
+            .map(|r| format!("  {}  {}", r.id_str(), r.title())),
+    );
+    out.push(format!(
+        "If it repeats {them}: cite {them} at the line, then trailmark retire {me} --why \"repeats {them}\"."
+    ));
+    out.push(format!(
+        "If it rewrites part of it: trailmark link {me} {them} --rel narrows. If both are accepted and they disagree: trailmark link {me} {them} --rel either."
+    ));
+    out
 }
 
 pub fn reject_link(store: &Store, from: &str, to: &str, rel: &str) -> Option<String> {
@@ -508,35 +599,6 @@ fn already_related(a: &Record, b: &Record) -> bool {
     .iter()
     .any(|key| a.fm.strings(key).iter().any(|s| canon(s) == id))
 }
-
-fn areas_touch(a: &Record, b: &Record) -> bool {
-    let aa = a.areas();
-    let bb = b.areas();
-    if aa.is_empty() || bb.is_empty() {
-        return true;
-    }
-    aa.iter().any(|x| bb.iter().any(|y| x == y))
-}
-
-fn notable(rec: &Record) -> BTreeSet<String> {
-    let mut text = format!("{} {}", rec.title(), rec.fm.get_str("short").unwrap_or(""));
-    text.push(' ');
-    text.push_str(&normative(rec));
-    search::tokenize(&text)
-        .into_iter()
-        .filter(|t| keep_token(t))
-        .collect()
-}
-
-fn keep_token(tok: &str) -> bool {
-    tok.len() >= 5 && !STOP.contains(&tok)
-}
-
-const STOP: &[&str] = &[
-    "about", "after", "again", "being", "before", "between", "could", "every", "first", "incident",
-    "other", "pending", "rule", "should", "still", "their", "there", "these", "those", "under",
-    "until", "where", "which", "while", "would",
-];
 
 fn line_suffix(narrowers: &[&Record], bases: &[&Record], peers: &[&Record]) -> String {
     let mut bits = Vec::new();

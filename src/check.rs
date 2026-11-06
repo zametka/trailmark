@@ -1,4 +1,4 @@
-//! Checker rules C01–C19.
+//! Checker rules C01–C24.
 //!
 //! Two deviations keep `trailmark check` able to pass while records exist and the
 //! old documents are still in the tree: C18 runs only when `trail.toml` has
@@ -138,6 +138,7 @@ pub fn check_store(store: &Store, opts: &CheckOpts) -> CheckResult {
         problems.extend(check_code(store, &code_hits));
         problems.extend(check_tombstone_cites(store, &code_hits, &want));
         problems.extend(check_code_scanned(store, code_refs));
+        problems.extend(check_uncited(store, &code_hits));
     } else {
         problems.extend(check_tombstone_cites(store, &[], &want));
     }
@@ -219,7 +220,12 @@ pub fn error_count(problems: &[Problem], strict: bool) -> (usize, usize) {
         .iter()
         .filter(|p| p.severity == Severity::Warning)
         .count();
-    let fail = errors + if strict { warnings } else { 0 };
+    // A rule can be meant to stand without a citation, so C24 does not fail even `--strict`.
+    let strict_fails = problems
+        .iter()
+        .filter(|p| p.severity == Severity::Warning && p.code != "C24")
+        .count();
+    let fail = errors + if strict { strict_fails } else { 0 };
     (fail, warnings)
 }
 
@@ -793,23 +799,88 @@ fn check_code_scanned(store: &Store, code_refs: usize) -> Option<Problem> {
         return None;
     }
     const FIX: &str = "set [code] include in trail.toml to the folders that hold your code, or include = [] if this repo has none";
+    const CITE: &str = "cite a rule's id at the line it protects, or fix [code] include in trail.toml if your code is elsewhere";
     let include = store.config.code_include.join(", ");
-    let found = if include.is_empty() {
-        "trail.toml has no [code] include, so ids cited in code are not checked".to_string()
+    let (found, fix) = if include.is_empty() {
+        (
+            "trail.toml has no [code] include, so ids cited in code are not checked".to_string(),
+            FIX,
+        )
     } else {
         match scan::code_files(store).len() {
-            0 => format!(
-                "no file matched [code] include ({include}), so ids cited in code are not checked"
+            0 => (
+                format!("no file matched [code] include ({include}), so ids cited in code are not checked"),
+                FIX,
             ),
-            1 => format!("1 file matched [code] include ({include}) and it cites no id"),
-            n => format!("{n} files matched [code] include ({include}) and none cites an id"),
+            1 => (
+                format!("1 file matched [code] include ({include}) and it cites no id"),
+                CITE,
+            ),
+            n => (
+                format!("{n} files matched [code] include ({include}) and none cites an id"),
+                CITE,
+            ),
         }
     };
     Some(Problem::warning(
         "C23",
         "trail.toml",
         0,
-        format!("{found}; {FIX}"),
+        format!("{found}; {fix}"),
+    ))
+}
+
+/// C24: a rule no code cites waits to be found, and search does not find one. One line however
+/// many there are: this names work to do, not a defect in each rule. A rule can be meant to stand
+/// without a citation: every area it names says `paths = []`, or a waiver names it.
+fn check_uncited(store: &Store, hits: &[Hit]) -> Option<Problem> {
+    const SHOWN: usize = 5;
+    // C23 speaks for a scan that found nothing, and `include = []` says there is no code.
+    if hits.is_empty() || store.config.code_scan_off {
+        return None;
+    }
+    let cited: BTreeSet<&str> = hits
+        .iter()
+        .flat_map(|h| h.ids.iter().map(String::as_str))
+        .collect();
+    let no_code = |rec: &Record| {
+        let areas = rec.areas();
+        !areas.is_empty()
+            && areas
+                .iter()
+                .all(|a| store.config.areas.get(a).is_some_and(|area| area.no_code))
+    };
+    let rules: Vec<String> = store
+        .records
+        .iter()
+        .filter(|r| r.type_name() == "rule" && crate::relate::live(r) && !no_code(r))
+        .map(|r| r.id_str())
+        .filter(|id| !store.waived("C24", "", 0, id))
+        .collect();
+    let mut uncited: Vec<&String> = rules
+        .iter()
+        .filter(|id| !cited.contains(id.as_str()))
+        .collect();
+    if uncited.is_empty() {
+        return None;
+    }
+    // Shorter first, so RULE-2 comes before RULE-12.
+    uncited.sort_by_key(|id| (id.len(), id.to_string()));
+    let shown: Vec<&str> = uncited.iter().take(SHOWN).map(|s| s.as_str()).collect();
+    let more = match uncited.len().saturating_sub(SHOWN) {
+        0 => String::new(),
+        n => format!(" and {n} more"),
+    };
+    Some(Problem::warning(
+        "C24",
+        "trail.toml",
+        0,
+        format!(
+            "{} of {} live rules are cited by no code: {}{more}; cite each at the line it protects, or in the test that enforces it. A rule that protects no line belongs in an area with paths = []",
+            uncited.len(),
+            rules.len(),
+            shown.join(", ")
+        ),
     ))
 }
 
@@ -1666,6 +1737,7 @@ fn check_tombstone_cites(
                         | "narrowed_by"
                         | "either"
                         | "follows"
+                        | "learned"
                 )
             ) {
                 continue;

@@ -9,6 +9,8 @@ pub struct Area {
     /// Accepted on an area so a project can name the paths it covers. The scanner reads `[code]`.
     #[allow(dead_code)]
     pub paths: Vec<String>,
+    /// `paths = []`, said on purpose: this area holds no code, so its rules protect no line.
+    pub no_code: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -348,7 +350,18 @@ fn from_value(v: &toml::Value) -> Result<Config, String> {
         for (name, spec) in table {
             let keywords = string_list(spec.get("keywords"));
             let paths = string_list(spec.get("paths"));
-            areas.insert(name.clone(), Area { keywords, paths });
+            let no_code = spec
+                .get("paths")
+                .and_then(|p| p.as_array())
+                .is_some_and(|p| p.is_empty());
+            areas.insert(
+                name.clone(),
+                Area {
+                    keywords,
+                    paths,
+                    no_code,
+                },
+            );
         }
     }
 

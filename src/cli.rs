@@ -418,7 +418,7 @@ fn init_cmd(root: &Path) -> Outcome {
          process = {{ keywords = [\"review\", \"loop\"], paths = [] }}\n\
          \n\
          [code]\n\
-         include = [\"src/**\"]\n\
+         include = [\"src/**\", \"tests/**\"]\n\
          exclude = [\"**/node_modules/**\", \"**/target/**\", \"**/dist/**\"]\n\
          \n\
          [reserve]\n\
@@ -467,6 +467,7 @@ fn init_cmd(root: &Path) -> Outcome {
                  Next (each --part reads a file you wrote; trailmark add <type> --help lists them):\n  \
                  trailmark add loop P1 --title \"First slice\" --item none --platform docs --part brief=brief.md\n  \
                  trailmark add rule --for P1 --title \"Names stay stable\" --areas app --part incident=incident.md --part rule=rule.md\n  \
+                 (cite the printed id in a comment at the line the rule protects, or in the test that enforces it)\n  \
                  trailmark check\n  \
                  trailmark adapter install <name>\n"
             .into(),
@@ -976,14 +977,15 @@ fn add(root: &Path, cmd: &Cmd, stdin: &str) -> Outcome {
                     stdout.push_str(&path);
                     stdout.push('\n');
                 }
-                if cmd.format() != "json" {
-                    if let Some(rec) = next.get(&written.id) {
-                        for line in crate::relate::suggestions(&next, rec) {
-                            stdout.push_str(&line);
-                            stdout.push('\n');
-                        }
-                    }
-                }
+                // On stderr, so JSON on stdout stays one object and a script's capture of the
+                // id is unchanged, and it shows in every format.
+                let stderr: String = next
+                    .get(&written.id)
+                    .map(|rec| crate::relate::suggestions(&next, rec))
+                    .unwrap_or_default()
+                    .iter()
+                    .map(|line| format!("{line}\n"))
+                    .collect();
                 if cmd.format() == "json" {
                     stdout = format!(
                         "{{\"id\":{},\"path\":{}}}\n",
@@ -991,7 +993,11 @@ fn add(root: &Path, cmd: &Cmd, stdin: &str) -> Outcome {
                         util::json_escape(&written.paths.first().cloned().unwrap_or_default())
                     );
                 }
-                ok(stdout)
+                Outcome {
+                    code: 0,
+                    stdout,
+                    stderr,
+                }
             }
             Err(e) => mutate_fail(e),
         },

@@ -1,13 +1,17 @@
 # How to work
 
-Before any task, run `trailmark context "<task>"` and read that bundle. tok4 is a rough size: the number of characters divided by 4. The bundle is at most 8,000 tok4. If that command says the store is missing, stop. Run `trailmark init` in a new project.
+A rule reaches you at the line it protects. Search cannot be relied on to find one, so follow the citations in the code.
 
-`trailmark terms` is optional. If it prints a term index, you may rewrite the task in those words and ask `trailmark context --terms '<term>, <term>' "<task>"`. Ranking does not depend on it.
+Before you change a line that cites an id, run `trailmark why <file>:<line>`, or `trailmark why <file>` for all of a file's.
 
-Never read a whole document, a generated index, or a directory of records. Use `trailmark show <id>`, `trailmark show <id> --part <name>`, and `trailmark find <words>`.
+Before you add a rule, run `trailmark find <words> --type rule`. If one says it, cite that id and run `trailmark tag <id> --add <your word>`. Do not write it twice.
 
-Record a lesson with `trailmark add rule --for <LOOP-ID> --title "..." --areas <area> --part incident=<file> --part rule=<file>`. Cite the id the command prints. Run `trailmark check` before you finish.
+Record a lesson with `trailmark add rule --for <LOOP-ID> --title "..." --areas <area> --part incident=<file> --part rule=<file>`. Cite the printed id in a comment at the line the rule protects. If a test can enforce the rule, write that test and cite the id there. Run `trailmark check` before you finish.
 
-This file is a request, not a guard. Nothing stops a tool from reading the store whole unless a harness hook is installed (`trailmark adapter install claude-code`). Other harnesses have this block only.
+`trailmark context "<task>"` prints the pinned rules and the records that share your task's words. Use it to start. It will not find a specific rule from a vague sentence. If it says the store is missing, stop. Run `trailmark init` in a new project.
 
-Two accepted conventions can disagree. `trailmark show` prints the other one. Follow either, and record the choice with `trailmark link <record> <id> --rel follows`. A later convention that rewrites part of an earlier one uses `--rel narrows`: both stay, and the later one wins where they disagree.
+Never read a whole document, a generated index, or a directory of records. Use `trailmark show <id>`.
+
+This is a request, not a guard. Only a harness hook enforces it (`trailmark adapter install claude-code`).
+
+Two accepted conventions can disagree. Follow either, and record the choice with `trailmark link <record> <id> --rel follows`.
