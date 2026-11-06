@@ -13,7 +13,7 @@ billing = { keywords = ["refund", "receipt", "deposit", "drawer", "tip"], paths 
 process = { keywords = ["review", "shift", "close", "complaint"], paths = [] }
 
 [code]
-include = ["kitchen/**", "counter/**", "delivery/**", "billing/**"]
+include = ["kitchen/**", "counter/**", "delivery/**", "billing/**", "tests/**"]
 exclude = ["**/target/**"]
 
 [reserve]
