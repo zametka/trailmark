@@ -278,10 +278,12 @@ fn split(args: &[String]) -> Result<(PathBuf, Cmd), String> {
         PathBuf::from(path)
     } else if let Ok(path) = std::env::var("TRAIL_ROOT") {
         PathBuf::from(path)
-    } else if command == "init" {
+    } else if command == "init" || Path::new("trail.toml").is_file() {
         PathBuf::from(".")
     } else {
-        config::find_root(Path::new("."))?
+        // Absolute: `.` has no parent to walk up to.
+        let here = std::env::current_dir().map_err(|e| format!("working directory: {e}"))?;
+        config::find_root(&here)?
     };
     Ok((
         root,
@@ -419,7 +421,7 @@ fn init_cmd(root: &Path) -> Outcome {
          \n\
          [code]\n\
          include = [\"src/**\", \"tests/**\"]\n\
-         exclude = [\"**/node_modules/**\", \"**/target/**\", \"**/dist/**\"]\n\
+         exclude = [\"**/node_modules/**\", \"**/target/**\", \"**/dist/**\", \"**/fixtures/**\", \"**/testdata/**\", \"**/__snapshots__/**\"]\n\
          \n\
          [reserve]\n\
          rule = 10\n\
@@ -725,6 +727,10 @@ fn find(root: &Path, cmd: &Cmd) -> Outcome {
                 tokens.extend(search::terms(short));
             }
             tokens.extend(search::terms(&rec.body));
+            // `tag` adds the word a search missed, so the next search in that word lands here.
+            for tag in rec.fm.strings("applies_to") {
+                tokens.extend(search::terms(&tag));
+            }
         }
         docs.push((rec.id_str(), tokens));
         chosen.push(rec);
@@ -990,7 +996,7 @@ fn add(root: &Path, cmd: &Cmd, stdin: &str) -> Outcome {
                     stdout = format!(
                         "{{\"id\":{},\"path\":{}}}\n",
                         util::json_escape(&written.id),
-                        util::json_escape(&written.paths.first().cloned().unwrap_or_default())
+                        util::json_escape(&written.path)
                     );
                 }
                 Outcome {
@@ -1298,9 +1304,20 @@ fn why(root: &Path, cmd: &Cmd) -> Outcome {
 
 fn why_path(store: &Store, target: &str) -> Outcome {
     let (path, start, end) = split_lines(target);
-    let full = store.root.join(&path);
-    let text = match std::fs::read_to_string(&full) {
-        Ok(t) => t,
+    // Below the root, a path is the reader's own or the one `check` printed.
+    let here = std::env::current_dir()
+        .ok()
+        .and_then(|cwd| {
+            cwd.strip_prefix(&store.root)
+                .ok()
+                .map(|d| store.root.join(d))
+        })
+        .map(|dir| dir.join(&path))
+        .filter(|near| near.is_file());
+    let full = here.unwrap_or_else(|| store.root.join(&path));
+    // Lossy, as `check` reads it: a file it counts a citation in is a file `why` can open.
+    let text = match std::fs::read(&full) {
+        Ok(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
         Err(e) => {
             return Outcome {
                 code: 1,
@@ -1312,8 +1329,10 @@ fn why_path(store: &Store, target: &str) -> Outcome {
     let hits = crate::scan::scan_file(store, &full, &text, true, false);
     let mut stdout = String::new();
     let mut found = false;
+    let mut elsewhere = Vec::new();
     for hit in hits {
         if start > 0 && (hit.line < start || hit.line > end) {
+            elsewhere.push(format!("{} at line {}", hit.written, hit.line));
             continue;
         }
         found = true;
@@ -1341,11 +1360,26 @@ fn why_path(store: &Store, target: &str) -> Outcome {
         Outcome {
             code: 1,
             stdout: String::new(),
-            stderr: "nothing is cited\n".into(),
+            stderr: nothing_cited(&path, &elsewhere),
         }
     } else {
         ok(stdout)
     }
+}
+
+/// A citation usually sits on the comment above the code it protects, so a miss on the code's
+/// own line must not read as "no rule here".
+fn nothing_cited(path: &str, elsewhere: &[String]) -> String {
+    const SHOWN: usize = 5;
+    if elsewhere.is_empty() {
+        return "nothing is cited\n".into();
+    }
+    let more = match elsewhere.len().saturating_sub(SHOWN) {
+        0 => String::new(),
+        n => format!(" and {n} more"),
+    };
+    let shown = elsewhere[..elsewhere.len().min(SHOWN)].join(", ");
+    format!("nothing is cited on that line. {path} cites {shown}{more}: trailmark why {path}\n")
 }
 
 fn why_commit(root: &Path, store: &Store, hash: &str) -> Outcome {

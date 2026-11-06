@@ -702,8 +702,9 @@ fn step_line(step: &Record) -> String {
 /// rewritten to ≤ 400 tok4): how to ask for context, and the pinned facts.
 fn start_markdown(store: &Store) -> (String, usize) {
     let mut body = String::from("# Start here\n\n");
-    body.push_str("Before any task run `trailmark context \"<task>\"` and work from that bundle. Never read a whole document, a generated index or the store directory.\n");
-    body.push_str("Look things up with `trailmark show <id>` and `trailmark find <words>`. Record a lesson with `trailmark add rule --for <LOOP-ID>`. Run `trailmark check` before you finish.\n");
+    body.push_str("A rule reaches you at the line it protects. Before you change a line that cites an id, run `trailmark why <file>:<line>`. Before you add a rule, run `trailmark find <words> --type rule`.\n");
+    body.push_str("`trailmark context \"<task>\"` prints a start, and will not find a specific rule from a vague sentence. `trailmark show <id>` prints one record. Never read a whole document, a generated index or the store directory.\n");
+    body.push_str("Record a lesson with `trailmark add rule --for <LOOP-ID>`, and cite the printed id at the line it protects. Run `trailmark check` before you finish.\n");
     let mut pinned: Vec<&Record> = store
         .records
         .iter()

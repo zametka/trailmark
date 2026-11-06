@@ -930,7 +930,7 @@ fn reservation_exhaustion_and_a_frozen_store() {
     expect(&out, 5, "exhausted");
     assert!(
         out.stderr
-            .contains("ask the orchestrator for `trailmark reserve rule 10 --for LOOP-BK2`"),
+            .contains("run `trailmark reserve rule 10 --for LOOP-BK2`"),
         "{}",
         out.stderr
     );
@@ -5620,7 +5620,7 @@ fn check_names_rules_no_code_cites_on_one_line() {
     assert_eq!(lines.len(), 1, "one line: {}", out.stdout);
     assert!(
         lines[0].starts_with(
-            "trail.toml: C24 warning: 7 of 8 live rules are cited by no code: RULE-2, RULE-3, RULE-4, RULE-5, RULE-6 and 2 more; "
+            "trail.toml: C24 warning: 7 of 8 live rules are cited by no file in [code] include: RULE-2, RULE-3, RULE-4, RULE-5, RULE-6 and 2 more; "
         ),
         "{}",
         lines[0]
@@ -5688,4 +5688,159 @@ fn the_agents_block_teaches_the_line_before_the_search() {
     let root = inited();
     let agents = std::fs::read_to_string(root.path.join("AGENTS.md")).unwrap();
     assert_eq!(agents, block, "init writes the block as it is");
+}
+
+#[test]
+fn find_reaches_a_rule_by_a_tag() {
+    let root = inited();
+    let id = minted(&add_rule(
+        &root,
+        "Ovens preheat for forty minutes",
+        "app",
+        "Preheat first.",
+    ));
+    expect(
+        &trailmark(&root.path, &["find", "sourdough", "--type", "rule"]),
+        1,
+        "no word yet",
+    );
+    expect(
+        &trailmark(&root.path, &["tag", &id, "--add", "sourdough-batch"]),
+        0,
+        "tag",
+    );
+    for word in ["sourdough", "batch"] {
+        let out = trailmark(&root.path, &["find", word, "--type", "rule"]);
+        expect(&out, 0, word);
+        assert!(out.stdout.starts_with(&id), "{}", out.stdout);
+    }
+}
+
+#[test]
+fn init_leaves_sample_data_out_of_the_scan() {
+    let root = inited();
+    write(&root.path, "src/a.ts", "// no id here\n");
+    for rel in [
+        "tests/fixtures/orders.json",
+        "tests/testdata/orders.json",
+        "tests/__snapshots__/orders.snap",
+    ] {
+        write(
+            &root.path,
+            rel,
+            "{\"sku\": \"ITEM-1234\", \"r\": \"RULE-99\"}\n",
+        );
+    }
+    write(&root.path, "tests/orders.test.ts", "// RULE-98\n");
+    let out = trailmark(&root.path, &["check"]);
+    expect(&out, 1, "a test cites a dead id");
+    let errors: Vec<&str> = out.stdout.lines().filter(|l| l.contains("C10")).collect();
+    assert_eq!(errors.len(), 1, "{}", out.stdout);
+    assert!(errors[0].contains("tests/orders.test.ts"), "{}", out.stdout);
+}
+
+#[test]
+fn c24_says_which_files_count() {
+    let root = inited();
+    let one = minted(&add_rule(&root, "Ovens preheat first", "app", "Preheat."));
+    let two = minted(&add_rule(&root, "Refunds name the loaf", "app", "Say."));
+    write(&root.path, "src/a.ts", &format!("// {one}\n"));
+    write(&root.path, "lib/b.py", &format!("# {two}\n"));
+    let out = trailmark(&root.path, &["check"]);
+    assert!(
+        out.stdout
+            .contains(&format!("cited by no file in [code] include: {two}")),
+        "{}",
+        out.stdout
+    );
+}
+
+#[test]
+fn a_c24_waiver_may_name_the_path_the_finding_prints() {
+    let root = inited();
+    let one = minted(&add_rule(&root, "Ovens preheat first", "app", "Preheat."));
+    let two = minted(&add_rule(&root, "Refunds name the loaf", "app", "Say."));
+    write(&root.path, "src/a.ts", &format!("// {one}\n"));
+    write(
+        &root.path,
+        "docs/records/_migration/waivers.toml",
+        &format!(
+            "[[waiver]]\ncode = \"C24\"\npath = \"trail.toml\"\nwritten = \"{two}\"\nwhy = \"By hand\"\nby = \"author\"\ndate = \"2026-03-02\"\n"
+        ),
+    );
+    let out = trailmark(&root.path, &["check"]);
+    assert!(!out.stdout.contains("C24 warning"), "{}", out.stdout);
+}
+
+#[test]
+fn why_at_a_bare_line_names_what_the_file_cites() {
+    let root = inited();
+    let id = minted(&add_rule(&root, "Ovens preheat first", "app", "Preheat."));
+    write(
+        &root.path,
+        "src/a.ts",
+        &format!("// {id}: preheat.\nexport const minutes = 40;\n"),
+    );
+    let out = trailmark(&root.path, &["why", "src/a.ts:2"]);
+    expect(&out, 1, "line 2 cites nothing");
+    assert!(
+        out.stderr.contains(&format!("{id} at line 1")),
+        "{}",
+        out.stderr
+    );
+    write(&root.path, "src/b.ts", "export const none = 1;\n");
+    let out = trailmark(&root.path, &["why", "src/b.ts:1"]);
+    expect(&out, 1, "the file cites nothing");
+    assert_eq!(out.stderr, "nothing is cited\n");
+}
+
+#[test]
+fn why_reads_a_file_that_is_not_utf8_as_check_does() {
+    let root = inited();
+    let id = minted(&add_rule(&root, "Ovens preheat first", "app", "Preheat."));
+    let mut bytes = b"# caf\xe9 ".to_vec();
+    bytes.extend_from_slice(id.as_bytes());
+    bytes.push(b'\n');
+    std::fs::create_dir_all(root.path.join("src")).unwrap();
+    std::fs::write(root.path.join("src/latin1.py"), bytes).unwrap();
+    let out = trailmark(&root.path, &["check"]);
+    assert!(out.stdout.contains("1 code references"), "{}", out.stdout);
+    let out = trailmark(&root.path, &["why", "src/latin1.py:1"]);
+    expect(&out, 0, "check reads it, so why does");
+    assert!(out.stdout.contains(&id), "{}", out.stdout);
+}
+
+#[test]
+fn the_start_index_teaches_the_line_before_the_bundle() {
+    let root = inited();
+    expect(&trailmark(&root.path, &["index"]), 0, "index");
+    let start = std::fs::read_to_string(root.path.join("docs/records/index/start.md")).unwrap();
+    assert!(!start.contains("work from that bundle"), "{start}");
+    let why = start.find("trailmark why <file>:<line>").expect("why");
+    let context = start.find("trailmark context").expect("context");
+    assert!(why < context, "{start}");
+}
+
+#[test]
+fn add_as_json_names_the_record_it_wrote() {
+    let root = inited();
+    let parts = rule_parts(&root, "Preheat.");
+    let mut args = vec![
+        "add",
+        "rule",
+        "--for",
+        "P1",
+        "--title",
+        "Ovens preheat",
+        "--areas",
+        "app",
+    ];
+    args.extend(parts.iter().map(String::as_str));
+    args.extend(["--format", "json"]);
+    let out = trailmark(&root.path, &args);
+    expect(&out, 0, "add");
+    assert_eq!(
+        out.stdout,
+        "{\"id\":\"RULE-1\",\"path\":\"docs/records/rules/1.md\"}\n"
+    );
 }

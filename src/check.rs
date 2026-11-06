@@ -855,7 +855,7 @@ fn check_uncited(store: &Store, hits: &[Hit]) -> Option<Problem> {
         .iter()
         .filter(|r| r.type_name() == "rule" && crate::relate::live(r) && !no_code(r))
         .map(|r| r.id_str())
-        .filter(|id| !store.waived("C24", "", 0, id))
+        .filter(|id| !store.waived("C24", "trail.toml", 0, id))
         .collect();
     let mut uncited: Vec<&String> = rules
         .iter()
@@ -876,7 +876,7 @@ fn check_uncited(store: &Store, hits: &[Hit]) -> Option<Problem> {
         "trail.toml",
         0,
         format!(
-            "{} of {} live rules are cited by no code: {}{more}; cite each at the line it protects, or in the test that enforces it. A rule that protects no line belongs in an area with paths = []",
+            "{} of {} live rules are cited by no file in [code] include: {}{more}; cite each at the line it protects, or in the test that enforces it. A rule that protects no line belongs in an area with paths = []",
             uncited.len(),
             rules.len(),
             shown.join(", ")

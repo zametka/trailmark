@@ -134,7 +134,10 @@ fn the_bakery_block_runs_and_shows_the_approach() {
     let bakery = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/examples/bakery"));
     let text = readme();
     let five = section(&text, "Five minutes");
-    let block = five.split("```").nth(3).expect("the bakery block");
+    let block = five
+        .split("```")
+        .find(|b| b.contains("git clone"))
+        .expect("the bakery block");
     let lines: Vec<String> = block
         .lines()
         .filter(|l| l.starts_with("trailmark "))
@@ -151,4 +154,72 @@ fn the_bakery_block_runs_and_shows_the_approach() {
     let printed = String::from_utf8_lossy(&check.stdout);
     assert!(!printed.contains("C24"), "no uncited rule: {printed}");
     assert!(!printed.contains("C23"), "{printed}");
+}
+
+/// "`trailmark` finds `trail.toml` by walking up from the working directory."
+#[test]
+fn commands_work_from_a_subdirectory() {
+    let dir = empty_dir("subdirectory");
+    let bin = env!("CARGO_BIN_EXE_trailmark");
+    let run = |cwd: &Path, line: &str| {
+        let out = Command::new("sh")
+            .args(["-c", &format!("\"{bin}\" {line}")])
+            .env_remove("TRAIL_ROOT")
+            .current_dir(cwd)
+            .output()
+            .unwrap();
+        (
+            out.status.code(),
+            String::from_utf8_lossy(&out.stdout).into_owned(),
+            String::from_utf8_lossy(&out.stderr).into_owned(),
+        )
+    };
+    assert_eq!(run(&dir.0, "init").0, Some(0));
+    assert_eq!(
+        run(&dir.0, "add loop P1 --title x --item none --platform docs").0,
+        Some(0)
+    );
+    let sub = dir.0.join("src/api");
+    std::fs::create_dir_all(&sub).unwrap();
+    std::fs::write(sub.join("incident.md"), "It broke.\n").unwrap();
+    std::fs::write(sub.join("rule.md"), "Keep it whole.\n").unwrap();
+    std::fs::write(sub.join("a.py"), "# RULE-1: whole\n").unwrap();
+
+    let (code, out, err) = run(
+        &sub,
+        "add rule --for P1 --title Whole --areas app --part incident=incident.md --part rule=rule.md",
+    );
+    assert_eq!(code, Some(0), "{out}{err}");
+    let (code, out, err) = run(&sub, "check");
+    assert_eq!(code, Some(0), "{out}{err}");
+    assert!(out.contains("1 code references"), "{out}");
+    for target in ["a.py:1", "src/api/a.py:1"] {
+        let (code, out, err) = run(&sub, &format!("why {target}"));
+        assert_eq!(code, Some(0), "{target}: {out}{err}");
+        assert!(out.starts_with("src/api/a.py:1  cites RULE-1"), "{out}");
+    }
+}
+
+/// C24 stops at five ids, and the README says how to compose the whole list.
+#[test]
+fn the_full_uncited_list_composes_as_the_readme_says() {
+    let dir = empty_dir("uncited");
+    let five = section(&readme(), "Five minutes");
+    let block = five
+        .split("```")
+        .find(|b| b.contains("comm -23"))
+        .expect("the composed list");
+    let lines: Vec<String> = first_block(&five)
+        .into_iter()
+        .filter(|l| !l.contains("adapter install"))
+        .collect();
+    run_all(&dir.0, &lines);
+    std::fs::write(dir.0.join("rule.md"), "Trays carry a code.\n").unwrap();
+    run_all(
+        &dir.0,
+        &["trailmark add rule --for P1 --title \"Trays carry codes\" --areas app --part incident=incident.md --part rule=rule.md".to_string()],
+    );
+    let script: Vec<&str> = block.lines().filter(|l| !l.trim().is_empty()).collect();
+    let out = sh(&dir.0, &script.join("\n"));
+    assert_eq!(String::from_utf8_lossy(&out.stdout), "RULE-2\n");
 }

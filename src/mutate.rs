@@ -10,7 +10,8 @@ use std::path::Path;
 
 pub struct Written {
     pub id: String,
-    pub paths: Vec<String>,
+    /// The record's own file, not the others the write touched.
+    pub path: String,
 }
 
 pub enum Fail {
@@ -195,16 +196,13 @@ pub fn add(store: &Store, req: &AddRequest) -> Result<(Store, Written), Fail> {
     sync(&mut rec);
 
     let mut next = store.clone();
-    let mut reservations = Vec::new();
-    let mut superseded: Vec<String> = Vec::new();
     if req.type_name == "loop" {
-        reservations.extend(reserve_pair(&next, &id.canonical())?);
-        next.reservations.extend(reservations.clone());
+        let blocks = reserve_pair(&next, &id.canonical())?;
+        next.reservations.extend(blocks);
     }
     if req.type_name == "review" {
         // A review mints rules and opens items, like a loop.
         let blocks = reserve_pair(&next, &id.canonical())?;
-        reservations.extend(blocks.clone());
         next.reservations.extend(blocks);
         if let Some(for_id) = &req.for_id {
             let want = canonical(for_id).unwrap_or_else(|| for_id.clone());
@@ -235,7 +233,6 @@ pub fn add(store: &Store, req: &AddRequest) -> Result<(Store, Written), Fail> {
                 sync(&mut rec);
             }
         }
-        superseded = earlier;
     }
     if req.type_name == "rule" {
         if let Some(for_id) = &req.for_id {
@@ -249,33 +246,11 @@ pub fn add(store: &Store, req: &AddRequest) -> Result<(Store, Written), Fail> {
     next.records.push(rec);
     next.records.sort_by(|a, b| a.rel.cmp(&b.rel));
     validate(store, &next)?;
-    let mut paths = vec![format!("{}/{}", store.config.store_rel, rel)];
-    for block in &reservations {
-        paths.push(format!(
-            "{}/{}",
-            store.config.store_rel,
-            crate::store::reservation_rel(&block.for_id)
-        ));
-    }
-    if req.type_name == "rule" || req.type_name == "review" {
-        if let Some(for_id) = &req.for_id {
-            if let Some(other) = store.get(for_id) {
-                paths.push(format!("{}/{}", store.config.store_rel, other.rel));
-            }
-        }
-    }
-    for id in &superseded {
-        if let Some(other) = next.get(id) {
-            paths.push(format!("{}/{}", store.config.store_rel, other.rel));
-        }
-    }
-    paths.sort();
-    paths.dedup();
     Ok((
         next,
         Written {
             id: id.canonical(),
-            paths,
+            path: format!("{}/{}", store.config.store_rel, rel),
         },
     ))
 }
@@ -1290,7 +1265,7 @@ fn reserve_hint(store: &Store, kind: &str, for_id: &str) -> String {
             "{for_id} does not exist; write it first: `trailmark add loop {key} --title \"…\" --item none --platform docs`"
         );
     }
-    format!("ask the orchestrator for `trailmark reserve {kind} {n} --for {for_id}`")
+    format!("run `trailmark reserve {kind} {n} --for {for_id}`")
 }
 
 fn used_numbers(store: &Store, kind: &str) -> std::collections::BTreeSet<u32> {
