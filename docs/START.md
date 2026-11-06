@@ -38,7 +38,7 @@ frozen = false
 app = { keywords = ["screen", "page"], paths = ["src/**"] }
 
 [code]
-include = ["src/**", "tests/**"]
+include = ["src/**", "tests/**", "test/**", "spec/**"]
 exclude = ["**/node_modules/**", "**/target/**", "**/dist/**", "**/fixtures/**", "**/testdata/**", "**/__snapshots__/**"]
 ```
 
@@ -96,7 +96,7 @@ trailmark check
 
 `charter.md` is the body. Lines that start with `- ` in the pinned charter whose key is `1` (`CHARTER-1` by default) are copied into every context bundle, so those lines are the non-negotiables and nothing else. `incident.txt` is one or two sentences. `rule.txt` is the sentence that goes after `> **Rule.**`. The template supplies the heading and the blockquote.
 
-On an empty store the first rule is `RULE-1` and the first open item is `OPEN-0001`, unless `[ids]` says otherwise. The command prints the id. Cite that id at the line the rule protects. An existing store mints the next free number instead.
+On an empty store the first rule is `RULE-1` and the first open item is `OPEN-0001`, unless `[ids]` says otherwise. The command prints the id, and says on stderr to cite it. Cite that id at the line the rule protects. An existing store mints the next free number instead.
 
 A `--part` you skip becomes the word `Pending.` The record is still written, `check` warns (C12), and a record is not edited after it is added, so pass every part when you add it. A running loop or review is the exception: `trailmark close` fills its parts.
 

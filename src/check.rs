@@ -830,6 +830,16 @@ fn check_code_scanned(store: &Store, code_refs: usize) -> Option<Problem> {
     ))
 }
 
+/// A rule protects a line unless every area it names says `paths = []`, or the repo has no code.
+pub fn wants_citation(store: &Store, rec: &Record) -> bool {
+    let areas = rec.areas();
+    let no_code = !areas.is_empty()
+        && areas
+            .iter()
+            .all(|a| store.config.areas.get(a).is_some_and(|area| area.no_code));
+    rec.type_name() == "rule" && !no_code && !store.config.code_scan_off
+}
+
 /// C24: a rule no code cites waits to be found, and search does not find one. One line however
 /// many there are: this names work to do, not a defect in each rule. A rule can be meant to stand
 /// without a citation: every area it names says `paths = []`, or a waiver names it.
@@ -843,17 +853,10 @@ fn check_uncited(store: &Store, hits: &[Hit]) -> Option<Problem> {
         .iter()
         .flat_map(|h| h.ids.iter().map(String::as_str))
         .collect();
-    let no_code = |rec: &Record| {
-        let areas = rec.areas();
-        !areas.is_empty()
-            && areas
-                .iter()
-                .all(|a| store.config.areas.get(a).is_some_and(|area| area.no_code))
-    };
     let rules: Vec<String> = store
         .records
         .iter()
-        .filter(|r| r.type_name() == "rule" && crate::relate::live(r) && !no_code(r))
+        .filter(|r| wants_citation(store, r) && crate::relate::live(r))
         .map(|r| r.id_str())
         .filter(|id| !store.waived("C24", "trail.toml", 0, id))
         .collect();

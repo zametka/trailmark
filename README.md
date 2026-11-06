@@ -58,7 +58,7 @@ trailmark adapter install claude-code
 
 `--part` reads a file and copies its text into the record, so the file can go afterwards. Write every part when you add a record. A part left out is written as `Pending.`, `trailmark check` warns (C12), and a record is not edited after it is added. A loop is the one to finish later: `add loop` takes the brief, and `trailmark close` takes the rest.
 
-In code, `trailmark check` only sees citations in the files `[code] include` names in `trail.toml`, and `trailmark init` sets that to `src/**` and `tests/**`. If your code is elsewhere, set it, for example `include = ["lib/**", "app/**"]`. In a monorepo, `include = ["**/src/**", "**/tests/**"]`. When no file matches, or the files that match cite no id, `check` warns (C23). `include = []` says the repo has no code to scan. When some files match and others are missed, nothing tells you: a dead id in a missed file passes, and a rule cited only there counts as uncited.
+In code, `trailmark check` only sees citations in the files `[code] include` names in `trail.toml`, and `trailmark init` sets that to `src/**`, `tests/**`, `test/**`, and `spec/**`. If your code is elsewhere, set it, for example `include = ["lib/**", "app/**"]`. In a monorepo, `include = ["**/src/**", "**/tests/**"]`. When no file matches, or the files that match cite no id, `check` warns (C23). `include = []` says the repo has no code to scan. When some files match and others are missed, nothing tells you: a dead id in a missed file passes, and a rule cited only there counts as uncited.
 
 `check` reads every id-shaped word in those files, comment or not, so sample data fails it: `ITEM-1234` in a test is a dead citation (C10). `trailmark init` leaves `**/fixtures/**`, `**/testdata/**`, and `**/__snapshots__/**` out in `[code] exclude`. Add your own folders there, or a waiver for one line.
 
@@ -121,7 +121,7 @@ printf '[[term]]\nname = "tray code"\narea = "app"\nsays = ["renamed field"]\nid
 
 `close` refuses a loop while any part still says `Pending.`, and names those parts, so each one the loop does not have yet needs its `--part`. A `figure` path is relative to the store, and the file has to be there first. `why` takes `<file>:<line>`, a whole `<file>`, or a commit; for a record, use `trailmark show RULE-1 --links`. A citation usually sits on the comment above the code, so a line with none names what the file does cite. `tag` adds a word `find` and `context` then reach a rule by.
 
-`add` of a rule or a decision prints a warning on stderr when it reads like a live one, naming up to three with their titles. It does the same with `--format json`, where stdout stays one object. It writes the record anyway, refuses nothing, and exits 0.
+`add` of a rule prints a line on stderr saying to cite the new id at the line it protects, unless `check` would not ask for one (`paths = []`, or `include = []`). `add` of a rule or a decision prints a warning on stderr when it reads like a live one, naming up to three with their titles. It does the same with `--format json`, where stdout stays one object. It writes the record anyway, refuses nothing, and exits 0.
 
 `trailmark add <type> --help` lists what that type requires. `trailmark help adapter` says what `--force` replaces. A new project starts with `trailmark init` and `trailmark add`.
 

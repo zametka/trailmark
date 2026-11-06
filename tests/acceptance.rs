@@ -5275,7 +5275,7 @@ fn decisions_rank_with_rules_and_tags_lead_to_their_titles_words() {
     assert!(!out.stdout.contains("by tags' words"), "{}", out.stdout);
 }
 
-/// C23: `trailmark init` sets `[code] include = ["src/**", "tests/**"]`. A dead id in `lib/` was unreported,
+/// C23: `trailmark init` sets `[code] include = ["src/**", "tests/**", "test/**", "spec/**"]`. A dead id in `lib/` was unreported,
 /// and `0 code references` was the only sign the scan had found nothing.
 #[test]
 fn a_code_scan_that_found_nothing_says_so() {
@@ -5315,7 +5315,7 @@ fn a_code_scan_that_found_nothing_says_so() {
     expect(&out, 0, "a warning does not fail");
     assert!(
         out.stdout
-            .contains("trail.toml: C23 warning: no file matched [code] include (src/**, tests/**)"),
+            .contains("trail.toml: C23 warning: no file matched [code] include (src/**, tests/**, test/**, spec/**)"),
         "{}",
         out.stdout
     );
@@ -5327,7 +5327,7 @@ fn a_code_scan_that_found_nothing_says_so() {
     let out = trailmark(&root.path, &["check"]);
     assert!(
         out.stdout.contains(
-            "C23 warning: 1 file matched [code] include (src/**, tests/**) and it cites no id"
+            "C23 warning: 1 file matched [code] include (src/**, tests/**, test/**, spec/**) and it cites no id"
         ),
         "{}",
         out.stdout
@@ -5337,7 +5337,7 @@ fn a_code_scan_that_found_nothing_says_so() {
     assert!(
         out.stdout
             .contains(
-                "C23 warning: 2 files matched [code] include (src/**, tests/**) and none cites an id; cite a rule's id at the line it protects"
+                "C23 warning: 2 files matched [code] include (src/**, tests/**, test/**, spec/**) and none cites an id; cite a rule's id at the line it protects"
             ),
         "{}",
         out.stdout
@@ -5351,7 +5351,7 @@ fn a_code_scan_that_found_nothing_says_so() {
     // Point `include` at the code: the dead id is reported, and the warning has gone.
     replace(
         &toml,
-        r#"include = ["src/**", "tests/**"]"#,
+        r#"include = ["src/**", "tests/**", "test/**", "spec/**"]"#,
         r#"include = ["lib/**"]"#,
     );
     let out = trailmark(&root.path, &["check"]);
@@ -5452,7 +5452,10 @@ fn add_warns_when_a_rule_reads_like_a_live_one() {
         "A saved name stays as it is.",
     );
     expect(&first, 0, "first rule");
-    assert_eq!(first.stderr, "", "nothing to compare it to");
+    assert!(
+        !first.stderr.contains("warning"),
+        "nothing to compare it to"
+    );
 
     let copy = add_rule(
         &root,
@@ -5484,10 +5487,10 @@ fn add_warns_when_a_rule_reads_like_a_live_one() {
         "Preheat the oven for forty minutes.",
     );
     expect(&other, 0, "unrelated");
-    assert_eq!(other.stderr, "");
+    assert!(!other.stderr.contains("warning"), "{}", other.stderr);
     let one_word = add_rule(&root, "Names", "app", "Pending.");
     expect(&one_word, 0, "one word");
-    assert_eq!(one_word.stderr, "");
+    assert!(!one_word.stderr.contains("warning"), "{}", one_word.stderr);
 
     // JSON stays one object on stdout. The warning does not depend on the format.
     let parts = rule_parts(&root, "A saved name stays as it is.");
@@ -5671,7 +5674,11 @@ fn check_names_rules_no_code_cites_on_one_line() {
     );
     let out = trailmark(&root.path, &["check"]);
     assert!(out.stdout.contains("C24 warning: 5 of 7"), "{}", out.stdout);
-    replace(&toml, r#"include = ["src/**", "tests/**"]"#, "include = []");
+    replace(
+        &toml,
+        r#"include = ["src/**", "tests/**", "test/**", "spec/**"]"#,
+        "include = []",
+    );
     let out = trailmark(&root.path, &["check"]);
     assert!(!out.stdout.contains("C24 warning"), "{}", out.stdout);
 }
@@ -5843,4 +5850,93 @@ fn add_as_json_names_the_record_it_wrote() {
         out.stdout,
         "{\"id\":\"RULE-1\",\"path\":\"docs/records/rules/1.md\"}\n"
     );
+}
+
+#[test]
+fn add_of_a_rule_says_to_cite_it_on_stderr() {
+    let root = inited();
+    let out = add_rule(&root, "Ovens preheat first", "app", "Preheat.");
+    expect(&out, 0, "add");
+    assert_eq!(
+        out.stderr,
+        "Cite RULE-1 in a comment at the line it protects, or in the test that enforces it.\n"
+    );
+    assert!(out.stdout.starts_with("RULE-1\n"), "{}", out.stdout);
+
+    let parts = rule_parts(&root, "Refunds name the loaf.");
+    let mut args = vec![
+        "add",
+        "rule",
+        "--for",
+        "P1",
+        "--title",
+        "Refunds name it",
+        "--areas",
+        "app",
+    ];
+    args.extend(parts.iter().map(String::as_str));
+    args.extend(["--format", "json"]);
+    let out = trailmark(&root.path, &args);
+    expect(&out, 0, "add as json");
+    assert_eq!(
+        out.stdout,
+        "{\"id\":\"RULE-2\",\"path\":\"docs/records/rules/2.md\"}\n"
+    );
+    assert!(out.stderr.starts_with("Cite RULE-2 "), "{}", out.stderr);
+
+    // A rule `check` would not ask a citation of is not told to get one.
+    let out = add_rule(&root, "Complaints are answered", "process", "The same day.");
+    expect(&out, 0, "a rule that protects no line");
+    assert_eq!(out.stderr, "");
+    write(&root.path, ".parts/d.md", "We keep it.\n");
+    write(&root.path, ".parts/w.md", "It is simple.\n");
+    let d = root.path.join(".parts/d.md").display().to_string();
+    let w = root.path.join(".parts/w.md").display().to_string();
+    let out = trailmark(
+        &root.path,
+        &[
+            "add",
+            "decision",
+            "--title",
+            "The address stays",
+            "--field",
+            "decided_by=author",
+            "--field",
+            "basis=silence",
+            "--part",
+            &format!("decision={d}"),
+            "--part",
+            &format!("why={w}"),
+        ],
+    );
+    expect(&out, 0, "a decision");
+    assert!(!out.stderr.contains("Cite"), "{}", out.stderr);
+
+    let toml = root.path.join("trail.toml");
+    let text = std::fs::read_to_string(&toml).unwrap();
+    let start = text.find("include = [").unwrap();
+    let end = start + text[start..].find('\n').unwrap();
+    std::fs::write(
+        &toml,
+        format!("{}include = []{}", &text[..start], &text[end..]),
+    )
+    .unwrap();
+    let out = add_rule(&root, "Vans leave at seven", "app", "Gone by seven.");
+    expect(&out, 0, "no code to scan");
+    assert_eq!(out.stderr, "");
+}
+
+#[test]
+fn init_scans_test_and_spec_and_still_leaves_sample_data_out() {
+    let root = inited();
+    let one = minted(&add_rule(&root, "Ovens preheat first", "app", "Preheat."));
+    let two = minted(&add_rule(&root, "Refunds name the loaf", "app", "Say."));
+    write(&root.path, "test/oven.test.js", &format!("// {one}\n"));
+    write(&root.path, "spec/refund_spec.rb", &format!("# {two}\n"));
+    write(&root.path, "spec/fixtures/o.yml", "sku: ITEM-1234\n");
+    write(&root.path, "test/fixtures/o.json", "\"RULE-99\"\n");
+    let out = trailmark(&root.path, &["check"]);
+    expect(&out, 0, "both cited, sample data left out");
+    assert!(out.stdout.contains("2 code references"), "{}", out.stdout);
+    assert!(!out.stdout.contains("C24"), "{}", out.stdout);
 }

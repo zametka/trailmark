@@ -420,7 +420,7 @@ fn init_cmd(root: &Path) -> Outcome {
          process = {{ keywords = [\"review\", \"loop\"], paths = [] }}\n\
          \n\
          [code]\n\
-         include = [\"src/**\", \"tests/**\"]\n\
+         include = [\"src/**\", \"tests/**\", \"test/**\", \"spec/**\"]\n\
          exclude = [\"**/node_modules/**\", \"**/target/**\", \"**/dist/**\", \"**/fixtures/**\", \"**/testdata/**\", \"**/__snapshots__/**\"]\n\
          \n\
          [reserve]\n\
@@ -985,13 +985,19 @@ fn add(root: &Path, cmd: &Cmd, stdin: &str) -> Outcome {
                 }
                 // On stderr, so JSON on stdout stays one object and a script's capture of the
                 // id is unchanged, and it shows in every format.
-                let stderr: String = next
-                    .get(&written.id)
-                    .map(|rec| crate::relate::suggestions(&next, rec))
-                    .unwrap_or_default()
-                    .iter()
-                    .map(|line| format!("{line}\n"))
-                    .collect();
+                let mut stderr = String::new();
+                if let Some(rec) = next.get(&written.id) {
+                    if check::wants_citation(&next, rec) {
+                        stderr.push_str(&format!(
+                            "Cite {} in a comment at the line it protects, or in the test that enforces it.\n",
+                            written.id
+                        ));
+                    }
+                    for line in crate::relate::suggestions(&next, rec) {
+                        stderr.push_str(&line);
+                        stderr.push('\n');
+                    }
+                }
                 if cmd.format() == "json" {
                     stdout = format!(
                         "{{\"id\":{},\"path\":{}}}\n",
