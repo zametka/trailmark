@@ -1,6 +1,6 @@
 //! The README's Five minutes and Commands sections, run line by line through `sh` with the real
 //! binary on `PATH`, the way a reader pastes them. Both sections drifted from the binary once;
-//! this is what stops that. The bakery block is left out: it starts with a network clone.
+//! this is what stops that. The bakery block's clone is left out: it needs the network.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -126,4 +126,29 @@ fn the_commands_table_runs_in_order_from_five_minutes() {
         );
     }
     run_all(&dir.0, &rows);
+}
+
+/// The README says what the bakery shows, so it has to be true of the bakery.
+#[test]
+fn the_bakery_block_runs_and_shows_the_approach() {
+    let bakery = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/examples/bakery"));
+    let text = readme();
+    let five = section(&text, "Five minutes");
+    let block = five.split("```").nth(3).expect("the bakery block");
+    let lines: Vec<String> = block
+        .lines()
+        .filter(|l| l.starts_with("trailmark "))
+        .map(str::to_string)
+        .collect();
+    assert!(lines.iter().any(|l| l.starts_with("trailmark why ")));
+    run_all(bakery, &lines);
+
+    let why = sh(bakery, "trailmark why kitchen/rack.ts:5");
+    assert!(String::from_utf8_lossy(&why.stdout).contains("RULE-12 → Gluten-free"));
+    let test = sh(bakery, "trailmark why tests/rack.test.ts");
+    assert!(String::from_utf8_lossy(&test.stdout).contains("RULE-12"));
+    let check = sh(bakery, "trailmark check");
+    let printed = String::from_utf8_lossy(&check.stdout);
+    assert!(!printed.contains("C24"), "no uncited rule: {printed}");
+    assert!(!printed.contains("C23"), "{printed}");
 }

@@ -2,11 +2,26 @@
 
 [![crates.io](https://img.shields.io/crates/v/trailmark.svg?color=blue)](https://crates.io/crates/trailmark) [![docs.rs](https://img.shields.io/docsrs/trailmark?color=blue)](https://docs.rs/trailmark) ![ci](https://github.com/zametka/trailmark/actions/workflows/ci.yml/badge.svg)
 
-`trailmark` keeps a project's rules, decisions, loop reports, reviews, deploys and facts as small records with ids. It builds a task-shaped bundle of the records a task needs, checks the store (`trailmark check`), and can install a read guard so an agent asks `trailmark` instead of opening the store as one file.
+`trailmark` keeps a project's rules, decisions, loop reports, reviews, deploys and facts as small records with ids. Code cites those ids at the lines they protect, and `trailmark why` turns a citation back into the rule. It also prints a bundle of the records that share a task's words, checks the store (`trailmark check`), and can install a read guard so an agent asks `trailmark` instead of opening the store as one file.
 
 It is a record book, a bundle, a checker and a guard. It is not a search engine. Finding one rule from a vaguely worded task does not beat a random draw on specific hits. The numbers are under [What it does not do](#what-it-does-not-do).
 
-Version 0.1.2. License: MIT OR Apache-2.0 (see `LICENSE-MIT` and `LICENSE-APACHE`). Copyright 2026 Konstantin Gorodinskii. Source: https://github.com/zametka/trailmark.
+Version 0.1.3. License: MIT OR Apache-2.0 (see `LICENSE-MIT` and `LICENSE-APACHE`). Copyright 2026 Konstantin Gorodinskii. Source: https://github.com/zametka/trailmark.
+
+## How this is meant to work
+
+Search cannot be relied on to find a rule, so a rule reaches an agent at the line it protects. The tool is built around that.
+
+1. Something goes wrong and you write the lesson down with `trailmark add rule`. It prints an id, say `RULE-12`.
+2. You put that id in a comment at the line the rule protects: `// RULE-12: a gluten-free tray never shares a rack.` If a test can enforce the rule, write the test and cite the id there. A test fails whether or not anyone remembers the rule.
+3. `trailmark check` fails on a cited id that does not exist, warns on one that was retired, and warns when a live rule is cited by no code (C24).
+4. The next agent to change that line finds the id in the code it is already reading. `trailmark why kitchen/rack.ts:5` says what the id is and where it came from.
+
+Skip the citation and two things go wrong. A rule cited nowhere waits to be found, and the [numbers](#what-it-does-not-do) say it will not be, so nobody meets it. And an agent that never met the rule learns the lesson again and writes the same rule a second time, because it does not remember the last session.
+
+`trailmark add` warns when a new rule reads like a live one, and `trailmark find` shows what is there. Both work on words: they catch a rule repeated in much the same words and miss one said differently. They are the backstop. The citation is the design.
+
+A rule that protects no line, such as "a complaint is answered the same day", goes in an area with `paths = []`. `trailmark init` gives you one, `process`, and `check` does not ask for a citation there.
 
 ## Install
 
@@ -39,21 +54,24 @@ trailmark adapter install claude-code
 
 `trailmark check` ends with `0 errors, 0 warnings, 2 records, 1 code references`.
 
-`trailmark init` writes `trail.toml`, `docs/records/`, and `AGENTS.md` when that file is absent. It does not replace an existing `trail.toml`. The first rule on an empty store is `RULE-1`. The command prints the id. Cite that id.
+`trailmark init` writes `trail.toml`, `docs/records/`, and `AGENTS.md` when that file is absent. It does not replace an existing `trail.toml`. The first rule on an empty store is `RULE-1`. The command prints the id. Cite that id at the line the rule protects, as `src/orders.js` does above.
 
 `--part` reads a file and copies its text into the record, so the file can go afterwards. Write every part when you add a record. A part left out is written as `Pending.`, `trailmark check` warns (C12), and a record is not edited after it is added. A loop is the one to finish later: `add loop` takes the brief, and `trailmark close` takes the rest.
 
-In code, `trailmark check` only sees citations in the files `[code] include` names in `trail.toml`, and `trailmark init` sets that to `src/**`. If your code is elsewhere, set it, for example `include = ["lib/**", "app/**"]`. When no file matches, or the files that match cite no id, `check` warns (C23). `include = []` says the repo has no code to scan.
+In code, `trailmark check` only sees citations in the files `[code] include` names in `trail.toml`, and `trailmark init` sets that to `src/**` and `tests/**`. If your code is elsewhere, set it, for example `include = ["lib/**", "app/**"]`. When no file matches, or the files that match cite no id, `check` warns (C23). `include = []` says the repo has no code to scan.
+
+When some code cites ids, `check` also names the live rules no code cites, on one line, with a count and the first five ids (C24). It never fails the check, not even with `--strict`. A rule is meant to stand uncited when every area it names has `paths = []`. For one rule in a code area, a waiver with `code = "C24"` and `written = "RULE-7"` says the same, and `check` prints it each run.
 
 `trailmark context` prints a bundle, capped around 8,000 tokens (characters / 4). `trailmark show RULE-1` prints one record. `trailmark check` prints findings. A warning does not fail. An error does.
 
-The source repository includes a filled example, a fictional bakery called Oven, in `examples/bakery`:
+The source repository includes a filled example, a fictional bakery called Oven, in `examples/bakery`. Every rule there that protects a line is cited at that line, `RULE-12` is also enforced by a test, and the rules about people and habits sit in the `process` area, so `check` has no uncited rule to name:
 
 ```
 git clone https://github.com/zametka/trailmark
 cd trailmark/examples/bakery
 trailmark context "a gluten-free tin sat under wheat flour"
 trailmark show RULE-12
+trailmark why kitchen/rack.ts:5
 trailmark check
 ```
 
@@ -92,7 +110,9 @@ printf '[[term]]\nname = "tray code"\narea = "app"\nsays = ["renamed field"]\nid
 | `measure` | `trailmark measure` |
 | `adapter` | `trailmark adapter install claude-code` |
 
-`close` refuses a loop while any part still says `Pending.`, and names those parts, so each one the loop does not have yet needs its `--part`. A `figure` path is relative to the store, and the file has to be there first. `why` takes a path or a commit; for a record, use `trailmark show RULE-1 --links`.
+`close` refuses a loop while any part still says `Pending.`, and names those parts, so each one the loop does not have yet needs its `--part`. A `figure` path is relative to the store, and the file has to be there first. `why` takes `<file>:<line>`, a whole `<file>`, or a commit; for a record, use `trailmark show RULE-1 --links`.
+
+`add` of a rule or a decision prints a warning on stderr when it reads like a live one, naming up to three with their titles. It writes the record anyway, refuses nothing, and exits 0.
 
 `trailmark add <type> --help` lists what that type requires. `trailmark help adapter` says what `--force` replaces. A new project starts with `trailmark init` and `trailmark add`.
 
@@ -165,9 +185,11 @@ Meaning search (a local embedding model) was measured and is not in this release
 
 A term index, where an agent rewrites the task into the project's words, was measured and not adopted as part of ranking. Its paired margin over the plain bundle was +0.079 [+0.017, +0.147] on held low-overlap briefs, +0.130 [+0.032, +0.242] on a fresh query set, and +0.133 on a blind need set. A placebo index, every term pointing at another term's records, sat within +0.025 and +0.022 of it, both intervals crossing zero. On literal briefs the real index beat the placebo by +0.086. The words carried the gain. Where the terms pointed did not. `trailmark terms` still ships as an optional aid: a project that writes a term file can ask `trailmark context --terms`. That is not a measured gain.
 
-`trailmark context` still returns a bundle. Use it for the rules a task's words actually share with the store, for the checks, and for the ids code can cite. Do not expect it to retrieve a specific rule from a vague sentence.
+`trailmark context` still returns a bundle. Use it for the rules a task's words actually share with the store, for the checks, and for the ids code can cite. Do not expect it to retrieve a specific rule from a vague sentence. That is why a rule goes at the line it protects.
 
-`trailmark check` knows whether a cited id exists and is live. It does not know which id you meant. A typo that lands on another live id, `RULE-2` written for `RULE-12`, passes.
+`trailmark check` knows whether a cited id exists and is live. It does not know which id you meant. A typo that lands on another live id, `RULE-2` written for `RULE-12`, passes. It counts citations, and cannot tell whether one sits on the right line. A citation is a comment: an agent that changes the line without reading it meets nothing, unless a test fails.
+
+The warning from `add` compares words, so it is limited the way search is. On invented rules (`eval/data/lookalike.json`: 44 repeats, and 46 new rules written to share the store's words) it found 12 of 12 near-copies, 12 of 16 rewordings, and 0 of 16 rules restated in other words. With five sentences of explanation added to every rule, near-copies stayed at 12 of 12 (11 of 12 on a store of 5,068) and rewordings fell to 6 of 16. Rules in real use are long, so expect it to catch a repeated title and miss most rewordings. False alarms were 0 of 46 on a store of 68 rules and 2 of 46 on 5,068. The cut-offs were chosen on half the cases; these figures are for all of them. It is a small invented set and not a claim about your project. `python3 -I eval/lookalike_eval.py target/release/trailmark --filler 5000 --long 5` reproduces one row.
 
 ## Configuration
 
@@ -183,8 +205,9 @@ cargo clippy --all-targets -- -D warnings
 cargo test
 RUSTFLAGS="--remap-path-prefix=$HOME/.cargo/registry=/cargo/registry --remap-path-prefix=$HOME/.cargo/git=/cargo/git --remap-path-prefix=$HOME/.rustup=/rustup --remap-path-prefix=$PWD=/trailmark" cargo build --release
 python3 -I eval/trail_eval.py synthetic target/release/trailmark --random 40
+python3 -I eval/lookalike_eval.py target/release/trailmark
 ```
 
 The release flags keep a home directory out of the binary. The eval is the synthetic example only. It needs `python3` and the standard library. It checks that the harness runs. It does not measure recall.
 
-A new version is published by publishing a GitHub release of the version tag (`0.1.2`). That runs fmt, clippy, and the tests, then `cargo publish --locked`. The steps are in `CONTRIBUTING.md`.
+A new version is published by publishing a GitHub release of the version tag (`0.1.3`). That runs fmt, clippy, and the tests, then `cargo publish --locked`. The steps are in `CONTRIBUTING.md`.

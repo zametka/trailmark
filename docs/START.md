@@ -38,7 +38,7 @@ frozen = false
 app = { keywords = ["screen", "page"], paths = ["src/**"] }
 
 [code]
-include = ["src/**"]
+include = ["src/**", "tests/**"]
 exclude = ["**/node_modules/**", "**/target/**", "**/dist/**"]
 ```
 
@@ -51,8 +51,8 @@ Every key `trail.toml` accepts (an unknown one is an error, exit 4, with the nea
 | `cutover`, `frozen` | with `cutover`, a manifest that still points at a long source is C18; `frozen` refuses every write |
 | `never_whole` | paths an agent must not read whole |
 | `commit_index` | `false` (default): `index/` is a local cache with its own `.gitignore`; `true`: committed, and `check` refuses a stale file (C08) |
-| `[areas]` | `<name> = { keywords = [...], paths = [...] }`; a rule's `--areas` must name one |
-| `[code]` | `include`, `exclude`: the files `check` scans for cited ids. `check` warns (C23) when no file matches or the files that match cite no id. `include = []` says the repo has no code to scan |
+| `[areas]` | `<name> = { keywords = [...], paths = [...] }`; a rule's `--areas` must name one. `paths = []` says the area holds no code, so `check` does not ask its rules for a citation (C24) |
+| `[code]` | `include`, `exclude`: the files `check` scans for cited ids. Put your tests here too: a test that enforces a rule cites it. `check` warns (C23) when no file matches or the files that match cite no id, and (C24) when some code cites ids and live rules are cited by none. `include = []` says the repo has no code to scan |
 | `[budgets]` | `core`, `context_default`, `context_max`, `terms` (the `trailmark terms` print, 3,200), the index budgets, `core_hot_rules`, `fold_rules_area`, `record_warn` |
 | `[reserve]` | `rule`, `open`: how many numbers `add loop` reserves (10 each) |
 | `[[alias_pattern]]` | `match`, `id` or `range`, `context_only`: how old text cites ids |
@@ -96,7 +96,7 @@ trailmark check
 
 `charter.md` is the body. Lines that start with `- ` in the pinned charter whose key is `1` (`CHARTER-1` by default) are copied into every context bundle, so those lines are the non-negotiables and nothing else. `incident.txt` is one or two sentences. `rule.txt` is the sentence that goes after `> **Rule.**`. The template supplies the heading and the blockquote.
 
-On an empty store the first rule is `RULE-1` and the first open item is `OPEN-0001`, unless `[ids]` says otherwise. The command prints the id. Use that id. An existing store mints the next free number instead.
+On an empty store the first rule is `RULE-1` and the first open item is `OPEN-0001`, unless `[ids]` says otherwise. The command prints the id. Cite that id at the line the rule protects. An existing store mints the next free number instead.
 
 A `--part` you skip becomes the word `Pending.` The record is still written, `check` warns (C12), and a record is not edited after it is added, so pass every part when you add it. A running loop or review is the exception: `trailmark close` fills its parts.
 
@@ -125,9 +125,27 @@ trailmark adapter install generic
 
 This copies `agents-block.md` and `trail-start.sh` into `.trail/`. Paste the block at the top of `AGENTS.md` yourself. The command does not edit that file.
 
-On each task the agent runs `trailmark context "<task>"` and reads that bundle. tok4 is characters divided by 4. The bundle is at most 8,000 tok4. Then `trailmark show <id>` and `trailmark find <words>`. It does not read the store directory, `index/`, or a file listed in `never_whole`.
+Search cannot be relied on to find a rule, so a rule reaches the agent at the line it protects. The loop has four steps:
 
-When the work teaches a rule: `trailmark add rule --for LOOP-P1 ...`, cite the printed id in the code, then `trailmark index` and `trailmark check`. A warning is allowed. An error means the store does not match its indexes, or the new record was not written.
+- Before changing a line that cites an id, the agent runs `trailmark why <file>:<line>`, or `trailmark why <file>` for all of a file's, and `trailmark show <id>` for the rule.
+- Before adding a rule, it runs `trailmark find <words> --type rule`. If one says it, it cites that id and runs `trailmark tag <id> --add <word>`, so the next `find` in those words reaches it.
+- When the work teaches a rule that is not there: `trailmark add rule --for LOOP-P1 ...`, then the printed id in a comment at the line the rule protects. If a test can enforce the rule, the rule becomes that test, and the test cites the id.
+- `trailmark index` and `trailmark check`. A warning is allowed. An error means the store does not match its indexes, a cited id does not exist, or the new record was not written.
+
+`trailmark context "<task>"` prints a start: the pinned rules and the records that share the task's words. tok4 is characters divided by 4. The bundle is at most 8,000 tok4. It will not find a specific rule from a vague sentence. The agent does not read the store directory, `index/`, or a file listed in `never_whole`.
+
+Skip the citation and the store fills with rules nobody meets, then with the same rules written again. `check` names the live rules no code cites (C24), on one line, and it never fails the check, not even with `--strict`. A rule that protects no line goes in an area with `paths = []`, which `trailmark init` gives you as `process`. A rule in a code area that is meant to stand uncited takes a waiver in `docs/records/_migration/waivers.toml`:
+
+```toml
+[[waiver]]
+code = "C24"
+written = "RULE-7"
+why = "The drawer is counted by hand"
+by = "author"
+date = "2026-03-02"
+```
+
+`check` prints every waiver in force on each run, so use the area for a kind of rule and the waiver for an exception.
 
 There is a second adapter directory beside `generic/`. Its read guard (`hooks/guard-read.sh`, on Read, Grep, Glob, Bash, Edit and Write) blocks three things: a whole read of a `never_whole` path, a text file over 100,000 characters read whole, and a read of a removed document from git history (`git show <rev>:<path>`, `git log -p`, `cat-file`, `checkout`/`restore`, `blame` of a `never_whole` path that is gone; a heredoc's body is text, not a command). Everything else that goes around trailmark — a partial read, a grep or a shell read of the store, an edit of a record by hand — runs, and is logged, one tab-separated line each, to `$(git rev-parse --git-common-dir)/trail/reads.tsv` (time, worktree, session, tool, kind, verdict, target; never committed; past 1 MB it moves to `reads.tsv.1`, replacing the one before), and after the tool the agent is told which command answers it and how to record the miss. Count the log with `cut -f2,5 <that file> | sort | uniq -c`. A command whose brief asks for the read carries `TRAIL_ALLOW=brief` and is logged as `brief`. `trailmark adapter install <that-directory-name> --dry-run` prints the files it would copy, with a diff for any that exist and differ. A missing settings file is created, with or without `--force`. An existing settings file is never replaced: the block to merge is printed on stderr and the command exits 0. `--force` replaces the copied hook and skill files. Do not pass `--force` unless a person has said yes to replacing those files.
 
@@ -185,4 +203,4 @@ Three relations, plus the one the tool already had. `trailmark link <from> <to> 
 - **`narrows`** points from the later record at the earlier one. Both stay `active`. Where they disagree, the later one wins, and the rest of the earlier one still stands. A decision can narrow a rule: a ruling often rewrites one part of a convention. `show` of the earlier record prints the later rule part (five newest, then a count). `context` carries them as one chunk, so the earlier text is not shown on its own. `why` names the narrowers of a cited id.
 - **`either`** means both were accepted and they disagree. Neither wins. A feature may follow either. `show` and `context` print both rule parts and say so. The feature records the choice with **`follows`** (`trailmark link LOOP-P1 RULE-1 --rel follows`). `show` of the feature names the one it followed and the one that was also accepted. `show` of the convention names who followed it.
 - **C19** checks that the two sides agree, that `narrows` and `either` stay on active rules or decisions, that a pair does not mix these relations, and that `narrows` does not cycle. A narrower dated before the record it narrows is a warning when both dates are real. More than five narrowers is a warning: restate the rule and supersede it. `unknown` dates skip the date warning.
-- **`add`** of a rule or a decision prints a suggestion when another active convention in a shared area uses the same uncommon words. The suggestion is a line to copy. It does not write the edge.
+- **`add`** of a rule or a decision prints a warning on stderr, in every format, when it reads like a live rule or decision in any area: the other record reaches half of what the new one scores against its own title and rule text, or 70% against its title alone, and they share two words. It names up to three, with their titles, and gives the commands to copy: `retire` if it repeats one, `link --rel narrows` or `--rel either` if it does not. It does not write the edge, and it refuses nothing.
