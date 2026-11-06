@@ -1,6 +1,11 @@
-// The till closes on the counted drawer (RULE-7).
-export function refundNamesLoaf(): boolean {
-  return true; // RULE-14
+// RULE-7: the till closes on the counted drawer.
+export function mayCloseTill(drawerCounted: boolean): boolean {
+  return drawerCounted;
+}
+
+// RULE-14: a refund names the loaf and the day.
+export function refundLine(loaf: string, day: string): string {
+  return `${loaf}, ${day}`;
 }
 
 // RULE-18: a card receipt is kept with the day's sheet.

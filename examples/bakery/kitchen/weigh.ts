@@ -1,5 +1,9 @@
-// A loaf is weighed before it is wrapped (RULE-1).
-// The prover temperature is logged at the start of the mix (RULE-23).
-export function weigh(grams: number): boolean {
+// RULE-1: a loaf is weighed before it is wrapped.
+export function mayWrap(grams: number): boolean {
   return grams > 0;
+}
+
+// RULE-23: the prover temperature is logged at the start of the mix.
+export function mayStartMix(proverLogged: boolean): boolean {
+  return proverLogged;
 }

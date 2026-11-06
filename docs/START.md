@@ -39,7 +39,7 @@ app = { keywords = ["screen", "page"], paths = ["src/**"] }
 
 [code]
 include = ["src/**", "tests/**"]
-exclude = ["**/node_modules/**", "**/target/**", "**/dist/**"]
+exclude = ["**/node_modules/**", "**/target/**", "**/dist/**", "**/fixtures/**", "**/testdata/**", "**/__snapshots__/**"]
 ```
 
 Every key `trail.toml` accepts (an unknown one is an error, exit 4, with the nearest known key):
@@ -52,7 +52,7 @@ Every key `trail.toml` accepts (an unknown one is an error, exit 4, with the nea
 | `never_whole` | paths an agent must not read whole |
 | `commit_index` | `false` (default): `index/` is a local cache with its own `.gitignore`; `true`: committed, and `check` refuses a stale file (C08) |
 | `[areas]` | `<name> = { keywords = [...], paths = [...] }`; a rule's `--areas` must name one. `paths = []` says the area holds no code, so `check` does not ask its rules for a citation (C24) |
-| `[code]` | `include`, `exclude`: the files `check` scans for cited ids. Put your tests here too: a test that enforces a rule cites it. `check` warns (C23) when no file matches or the files that match cite no id, and (C24) when some code cites ids and live rules are cited by none. `include = []` says the repo has no code to scan |
+| `[code]` | `include`, `exclude`: the files `check` scans for cited ids. Put your tests here too: a test that enforces a rule cites it, and leave sample data out in `exclude`, since an id-shaped word in it is a dead citation (C10). `check` warns (C23) when no file matches or the files that match cite no id, and (C24) when some code cites ids and live rules are cited by none. `include = []` says the repo has no code to scan |
 | `[budgets]` | `core`, `context_default`, `context_max`, `terms` (the `trailmark terms` print, 3,200), the index budgets, `core_hot_rules`, `fold_rules_area`, `record_warn` |
 | `[reserve]` | `rule`, `open`: how many numbers `add loop` reserves (10 each) |
 | `[[alias_pattern]]` | `match`, `id` or `range`, `context_only`: how old text cites ids |
@@ -127,14 +127,14 @@ This copies `agents-block.md` and `trail-start.sh` into `.trail/`. Paste the blo
 
 Search cannot be relied on to find a rule, so a rule reaches the agent at the line it protects. The loop has four steps:
 
-- Before changing a line that cites an id, the agent runs `trailmark why <file>:<line>`, or `trailmark why <file>` for all of a file's, and `trailmark show <id>` for the rule.
+- Before changing a line that cites an id, the agent runs `trailmark why <file>:<line>`, or `trailmark why <file>` for all of a file's, and `trailmark show <id>` for the rule. A path is the agent's own or the one `check` printed. A line with no citation names what the file does cite.
 - Before adding a rule, it runs `trailmark find <words> --type rule`. If one says it, it cites that id and runs `trailmark tag <id> --add <word>`, so the next `find` in those words reaches it.
 - When the work teaches a rule that is not there: `trailmark add rule --for LOOP-P1 ...`, then the printed id in a comment at the line the rule protects. If a test can enforce the rule, the rule becomes that test, and the test cites the id.
 - `trailmark index` and `trailmark check`. A warning is allowed. An error means the store does not match its indexes, a cited id does not exist, or the new record was not written.
 
 `trailmark context "<task>"` prints a start: the pinned rules and the records that share the task's words. tok4 is characters divided by 4. The bundle is at most 8,000 tok4. It will not find a specific rule from a vague sentence. The agent does not read the store directory, `index/`, or a file listed in `never_whole`.
 
-Skip the citation and the store fills with rules nobody meets, then with the same rules written again. `check` names the live rules no code cites (C24), on one line, and it never fails the check, not even with `--strict`. A rule that protects no line goes in an area with `paths = []`, which `trailmark init` gives you as `process`. A rule in a code area that is meant to stand uncited takes a waiver in `docs/records/_migration/waivers.toml`:
+Skip the citation and the store fills with rules nobody meets, then with the same rules written again. `check` names the live rules no file in `[code] include` cites (C24), on one line. `--strict` makes every other warning fail the check. C24 does not, because a project can have good reason to leave a rule uncited; `trailmark check --format json | grep '"C24"'` is the gate for one that wants it. A rule that protects no line goes in an area with `paths = []`, which `trailmark init` gives you as `process`. To move a rule there, edit `areas:` in its file. A rule in a code area that is meant to stand uncited takes a waiver in `docs/records/_migration/waivers.toml`:
 
 ```toml
 [[waiver]]

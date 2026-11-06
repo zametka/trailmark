@@ -1,4 +1,8 @@
-// The van route is fixed before the first box (RULE-17).
+// RULE-17: the van route is fixed before the first box.
+export function mayLoadBox(routeFixed: boolean): boolean {
+  return routeFixed;
+}
+
 export function windowMinutes(): number {
   return 20; // RULE-5
 }
