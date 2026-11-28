@@ -151,6 +151,17 @@ pub fn append(ledger: &Ledger, root: &Path, blocks: &[Reservation]) -> Result<()
 /// behind holds the old status of a loop that closed since; this branch has the later word). Returns
 /// `(id, worktree directory name)`, sorted. Nothing outside a git repository.
 pub fn running_elsewhere(store: &crate::store::Store) -> Vec<(String, String)> {
+    running_records_elsewhere(store)
+        .into_iter()
+        .map(|(rec, name)| (rec.id_str(), name))
+        .collect()
+}
+
+/// The records behind `running_elsewhere`, with the worktree's directory name: what a loop
+/// next door links counts as a live connection for relevance (`trailmark sunset`).
+pub fn running_records_elsewhere(
+    store: &crate::store::Store,
+) -> Vec<(crate::record::Record, String)> {
     let root = &store.root;
     let store_rel = &store.config.store_rel;
     let me = std::fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());
@@ -164,7 +175,7 @@ pub fn running_elsewhere(store: &crate::store::Store) -> Vec<(String, String)> {
     ) else {
         return Vec::new();
     };
-    let mut out: Vec<(String, String)> = Vec::new();
+    let mut out: Vec<(crate::record::Record, String)> = Vec::new();
     for line in list.lines() {
         let Some(path) = line.strip_prefix("worktree ") else {
             continue;
@@ -185,7 +196,7 @@ pub fn running_elsewhere(store: &crate::store::Store) -> Vec<(String, String)> {
         ids.sort();
         ids.dedup();
         for id in ids {
-            if out.iter().any(|(seen, _)| seen == &id) {
+            if out.iter().any(|(seen, _)| seen.id_str() == id) {
                 continue;
             }
             // Known here: running, it is on the Now line already; anything else, this branch
@@ -196,10 +207,13 @@ pub fn running_elsewhere(store: &crate::store::Store) -> Vec<(String, String)> {
             let Some(parsed) = crate::id::Id::parse(&id) else {
                 continue;
             };
-            let type_name = match parsed.prefix.as_str() {
-                "LOOP" => "loop",
-                "REV" => "review",
-                _ => continue,
+            let scheme = crate::id::scheme();
+            let type_name = if parsed.prefix == scheme.loop_prefix {
+                "loop"
+            } else if parsed.prefix == scheme.review {
+                "review"
+            } else {
+                continue;
             };
             let Some(rel) = crate::id::rel_path(&parsed, type_name, false) else {
                 continue;
@@ -211,10 +225,10 @@ pub fn running_elsewhere(store: &crate::store::Store) -> Vec<(String, String)> {
                 continue;
             };
             if rec.status() == "running" {
-                out.push((id, name.clone()));
+                out.push((rec, name.clone()));
             }
         }
     }
-    out.sort();
+    out.sort_by(|a, b| a.0.id_str().cmp(&b.0.id_str()).then(a.1.cmp(&b.1)));
     out
 }

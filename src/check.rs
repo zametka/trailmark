@@ -127,6 +127,7 @@ pub fn check_store(store: &Store, opts: &CheckOpts) -> CheckResult {
     problems.extend(check_relations(store));
     problems.extend(check_live_deploys(store));
     problems.extend(check_outside_rules(store));
+    problems.extend(crate::sunset::check_cited_after_archive(store));
 
     let code_hits = if opts.code {
         code_hits(store)
@@ -566,6 +567,9 @@ fn check_shape(store: &Store, rec: &Record) -> Vec<Problem> {
         }
     }
 
+    if matches!(rec.type_name(), "item" | "open") {
+        out.extend(crate::sunset::check_archived(rec));
+    }
     if legacy {
         return out;
     }
@@ -961,12 +965,14 @@ pub(crate) fn statuses(type_name: &str) -> Vec<&str> {
         "rule" | "fact" | "charter" => vec!["active"],
         "decision" => vec!["active", "revoked"],
         "discussion" => vec!["open", "triaged", "done"],
+        // `archived`: set aside by sunset, never deleted; `archived_from` names the status
+        // it returns to.
         "item" => vec![
-            "queued", "running", "built", "waiting", "parked", "done", "dropped",
+            "queued", "running", "built", "waiting", "parked", "done", "dropped", "archived",
         ],
         "loop" => vec!["running", "done", "abandoned"],
         "review" => vec!["running", "done"],
-        "open" => vec!["open", "closed", "wontfix"],
+        "open" => vec!["open", "closed", "wontfix", "archived"],
         "deploy" => vec!["live", "rolled-back"],
         "incident" => vec!["open", "resolved"],
         _ => vec![],

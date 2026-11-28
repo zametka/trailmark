@@ -893,7 +893,8 @@ fn fit_open(store: &Store) -> Option<(String, usize)> {
         .filter(|r| r.type_name() == "open" && r.status() == "open")
         .collect();
     items.sort_by_key(|a| open_key(a));
-    let full = open_body(&items, &[]);
+    let archived = crate::sunset::archived_count(store, "open");
+    let full = open_body(&items, &[]) + &archived_line(archived);
     if finish("open", "", &full, budget, items.len()).is_ok() {
         return Some((full, items.len()));
     }
@@ -901,11 +902,26 @@ fn fit_open(store: &Store) -> Option<(String, usize)> {
         r.fm.get_str("owner") == Some("author")
             || matches!(r.fm.get_str("severity"), Some("high" | "medium"))
     });
-    let body = open_body(&listed, &rest);
+    let body = open_body(&listed, &rest) + &archived_line(archived);
     if finish("open", "", &body, budget, listed.len()).is_ok() {
+        return Some((body, listed.len()));
+    }
+    // The archived count is a convenience: it never pushes the index over its budget
+    // (`trailmark find --status archived` lists them all the same).
+    let body = open_body(&listed, &rest);
+    if archived > 0 && finish("open", "", &body, budget, listed.len()).is_ok() {
         Some((body, listed.len()))
     } else {
         None
+    }
+}
+
+/// Archived open items are not listed; one line says where they are.
+fn archived_line(n: usize) -> String {
+    if n == 0 {
+        String::new()
+    } else {
+        format!("{n} archived open items, out of this list (trailmark find --type open --status archived)\n")
     }
 }
 
@@ -1225,11 +1241,14 @@ fn area_text(area: &str, shown: &[&Record], rest: usize) -> String {
 
 fn fit_items(store: &Store) -> Result<(String, usize), usize> {
     let budget = store.config.budgets.items_index;
+    // Archived items are always a count: they left the queue.
     let stages: &[&[&str]] = &[
-        &[],
-        &["done", "dropped"],
-        &["done", "dropped", "parked", "waiting", "built"],
-        &["done", "dropped", "parked", "waiting", "built", "queued"],
+        &["archived"],
+        &["archived", "done", "dropped"],
+        &["archived", "done", "dropped", "parked", "waiting", "built"],
+        &[
+            "archived", "done", "dropped", "parked", "waiting", "built", "queued",
+        ],
     ];
     let mut last = 0usize;
     for fold in stages {
@@ -1249,7 +1268,7 @@ fn fit_items(store: &Store) -> Result<(String, usize), usize> {
 
 fn items_body(store: &Store, fold: &[&str]) -> String {
     let order = [
-        "running", "queued", "waiting", "built", "parked", "done", "dropped",
+        "running", "queued", "waiting", "built", "parked", "done", "dropped", "archived",
     ];
     let mut body = String::from("# Items\n\n");
     let mut seen = std::collections::BTreeSet::new();

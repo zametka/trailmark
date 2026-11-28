@@ -64,6 +64,171 @@ impl Default for Budgets {
     }
 }
 
+/// `[sunset]`: how relevance is scored and which records may be archived. Every key has a
+/// default, so a `trail.toml` without the table behaves as before the feature; `sunset.rs`
+/// explains the model.
+#[derive(Clone, Debug)]
+pub struct Sunset {
+    /// A touch, a mention or a commit counts when it is at most this many days old.
+    pub window_days: i64,
+    /// Points for the record's own last touch inside the window.
+    pub touch: i64,
+    /// Points per recent record that cites it.
+    pub mention: i64,
+    /// Points per recent commit message that cites it.
+    pub commit: i64,
+    /// Points per live neighbour.
+    pub live_neighbour: i64,
+    /// Mentions, commits and live neighbours each count at most this many times.
+    pub cap: i64,
+    /// A score at or above this keeps the record.
+    pub keep: i64,
+    /// A commit that changes more record files than this is a sweep, not a touch of each.
+    pub bulk_commit_files: usize,
+    /// The record types that can be archived.
+    pub types: Vec<String>,
+    /// The statuses that make a record of those types a candidate.
+    pub candidates: Vec<String>,
+    /// A neighbour in one of these statuses is live: it always keeps the record.
+    pub live: Vec<String>,
+    /// A neighbour in one of these statuses is live only when it was itself touched inside
+    /// the window; untouched, it is listed as stale and keeps nothing.
+    pub unfinished: Vec<String>,
+    /// Record types that are conventions (rules, decisions): a link to one is neither a live
+    /// nor a finished neighbour, and one in force that names a record guards it.
+    pub conventions: Vec<String>,
+    /// `field=value` pairs that make a record borderline at most (`owner=author`). A list
+    /// field matches when any of its values does.
+    pub guard_fields: Vec<(String, String)>,
+    /// Statuses that make a record borderline at most (`waiting`: it waits on someone's act).
+    pub guard_statuses: Vec<String>,
+    /// Words in a title that make a record borderline at most.
+    pub guard_words: Vec<String>,
+    /// Fields that name where a record came from (`opened_by`). That record, and the records
+    /// paired with it through `pair_fields`, finishing says nothing about moving past it: a
+    /// follow-up's own loop always closes.
+    pub origin_fields: Vec<String>,
+    /// Fields that pair two records as one piece of work (a review's `reviews: [LOOP-X]`).
+    pub pair_fields: Vec<String>,
+}
+
+impl Default for Sunset {
+    fn default() -> Self {
+        let v = |xs: &[&str]| xs.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        Self {
+            window_days: 21,
+            touch: 3,
+            mention: 1,
+            commit: 1,
+            live_neighbour: 2,
+            cap: 3,
+            keep: 2,
+            bulk_commit_files: 25,
+            types: v(&["item", "open"]),
+            candidates: v(&["queued", "waiting", "parked", "open"]),
+            live: v(&["running", "built"]),
+            unfinished: v(&["queued", "waiting", "parked", "open", "triaged"]),
+            conventions: v(&["rule", "decision", "fact", "charter"]),
+            guard_fields: vec![
+                ("owner".into(), "author".into()),
+                ("severity".into(), "high".into()),
+            ],
+            guard_statuses: v(&["waiting"]),
+            guard_words: Vec::new(),
+            origin_fields: v(&["opened_by"]),
+            pair_fields: v(&["reviews"]),
+        }
+    }
+}
+
+pub const SUNSET_KEYS: &[&str] = &[
+    "window_days",
+    "touch",
+    "mention",
+    "commit",
+    "live_neighbour",
+    "cap",
+    "keep",
+    "bulk_commit_files",
+    "types",
+    "candidates",
+    "live",
+    "unfinished",
+    "conventions",
+    "guard_fields",
+    "guard_statuses",
+    "guard_words",
+    "origin_fields",
+    "pair_fields",
+];
+
+fn sunset_from(v: Option<&toml::Value>) -> Result<Sunset, String> {
+    let mut s = Sunset::default();
+    let Some(t) = v else { return Ok(s) };
+    if !t.is_table() {
+        return Err("trail.toml: sunset must be a table ([sunset])".into());
+    }
+    let int = |key: &str, d: i64| -> Result<i64, String> {
+        match t.get(key) {
+            None => Ok(d),
+            Some(x) => x
+                .as_integer()
+                .filter(|n| *n >= 0)
+                .ok_or_else(|| format!("trail.toml: sunset.{key} must be a whole number >= 0")),
+        }
+    };
+    s.window_days = int("window_days", s.window_days)?;
+    s.touch = int("touch", s.touch)?;
+    s.mention = int("mention", s.mention)?;
+    s.commit = int("commit", s.commit)?;
+    s.live_neighbour = int("live_neighbour", s.live_neighbour)?;
+    s.cap = int("cap", s.cap)?;
+    s.keep = int("keep", s.keep)?.max(1);
+    s.bulk_commit_files = int("bulk_commit_files", s.bulk_commit_files as i64)? as usize;
+    let list = |key: &str, d: &mut Vec<String>| -> Result<(), String> {
+        match t.get(key) {
+            None => Ok(()),
+            Some(x) if x.as_array().is_some_and(|a| a.iter().all(|i| i.is_str())) => {
+                *d = string_list(Some(x));
+                Ok(())
+            }
+            Some(_) => Err(format!(
+                "trail.toml: sunset.{key} must be a list of strings"
+            )),
+        }
+    };
+    list("types", &mut s.types)?;
+    list("candidates", &mut s.candidates)?;
+    list("live", &mut s.live)?;
+    list("unfinished", &mut s.unfinished)?;
+    list("conventions", &mut s.conventions)?;
+    list("guard_statuses", &mut s.guard_statuses)?;
+    list("guard_words", &mut s.guard_words)?;
+    list("origin_fields", &mut s.origin_fields)?;
+    list("pair_fields", &mut s.pair_fields)?;
+    s.guard_words = s.guard_words.iter().map(|w| w.to_lowercase()).collect();
+    let mut pairs = Vec::new();
+    list("guard_fields", &mut pairs)?;
+    if t.get("guard_fields").is_some() {
+        s.guard_fields.clear();
+        for pair in pairs {
+            let (k, val) = pair.split_once('=').ok_or_else(|| {
+                format!("trail.toml: sunset.guard_fields '{pair}' is not field=value")
+            })?;
+            s.guard_fields
+                .push((k.trim().to_string(), val.trim().to_string()));
+        }
+    }
+    for ty in &s.types {
+        if !matches!(ty.as_str(), "item" | "open") {
+            return Err(format!(
+                "trail.toml: sunset.types '{ty}': only item and open records can be archived (rules and decisions are cited by code; loops and reviews are closed)"
+            ));
+        }
+    }
+    Ok(s)
+}
+
 #[derive(Clone, Debug)]
 pub struct MeasureTask {
     pub name: String,
@@ -104,6 +269,8 @@ pub struct Config {
     pub ids: IdScheme,
     /// Charter id of the review step included in a `--review` bundle. Follows `superseded_by`.
     pub review_step: Option<String>,
+    /// `[sunset]`: relevance and archiving. Defaults when the table is absent.
+    pub sunset: Sunset,
 }
 
 impl Config {
@@ -167,6 +334,7 @@ const TOP_KEYS: &[&str] = &[
     "adapters",
     "check",
     "ids",
+    "sunset",
 ];
 const BUDGET_KEYS: &[&str] = &[
     "core",
@@ -208,6 +376,7 @@ pub fn check_keys(v: &toml::Value, file: &str) -> Result<(), String> {
     want("code.", v.get("code"), &["include", "exclude"]);
     want("measure.", v.get("measure"), &["task"]);
     want("check.", v.get("check"), &["legacy_context_refs"]);
+    want("sunset.", v.get("sunset"), SUNSET_KEYS);
     want(
         "ids.",
         v.get("ids"),
@@ -452,6 +621,7 @@ fn from_value(v: &toml::Value) -> Result<Config, String> {
 
     let ids = ids_from(v.get("ids"))?;
     crate::id::set_scheme(ids.clone());
+    let sunset = sunset_from(v.get("sunset"))?;
 
     Ok(Config {
         requires,
@@ -474,6 +644,7 @@ fn from_value(v: &toml::Value) -> Result<Config, String> {
         measure_tasks,
         ids,
         review_step,
+        sunset,
     })
 }
 

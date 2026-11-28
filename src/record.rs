@@ -330,6 +330,7 @@ pub const KNOWN_KEYS: &[&str] = &[
     "deploys",
     "figures",
     "migrated_from",
+    "archived_from",
 ];
 
 /// A `figures` entry is `<path under the store> | <caption>`.

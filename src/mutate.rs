@@ -245,6 +245,9 @@ pub fn add(store: &Store, req: &AddRequest) -> Result<(Store, Written), Fail> {
     }
     next.records.push(rec);
     next.records.sort_by(|a, b| a.rel.cmp(&b.rel));
+    next.invalidate();
+    // A new record that names an archived one brings it back.
+    crate::sunset::revive_new_refs(store, &mut next);
     validate(store, &next)?;
     Ok((
         next,
@@ -423,6 +426,23 @@ pub fn link(
         }
         sync(rec);
     }
+    if !remove {
+        // A link from or to an archived record brings it back.
+        let today = util::today_utc();
+        let why = format!("trailmark link {from_id} {to_id} --rel {rel}");
+        for id in [&from_id, &to_id] {
+            let order = crate::sunset::next_order(&next);
+            let by = (id == &to_id).then_some(from_id.as_str());
+            if let Some(rec) = next
+                .records
+                .iter_mut()
+                .find(|r| r.id_str() == *id && r.status() == "archived")
+            {
+                crate::sunset::revive(rec, &today, &why, by, order);
+            }
+        }
+        next.invalidate();
+    }
     validate(store, &next)?;
     let mut paths = Vec::new();
     for id in [&from_id, &to_id] {
@@ -527,6 +547,7 @@ pub fn set(
     pairs: &[(String, String)],
     why: &str,
     by: Option<&str>,
+    rest: Option<&str>,
 ) -> Result<(Store, Vec<String>), Fail> {
     ensure_open(store)?;
     let id = canonical(id).ok_or_else(|| Fail::Usage(format!("malformed id {id}")))?;
@@ -579,7 +600,14 @@ pub fn set(
         }
     }
     let before = old.status().to_string();
-    let after = status.clone().unwrap_or_else(|| before.clone());
+    // A set on an archived record with no status brings it back to the one it had.
+    let after = status.clone().unwrap_or_else(|| {
+        if before == "archived" {
+            crate::sunset::return_status(old)
+        } else {
+            before.clone()
+        }
+    });
     let allowed: Vec<&str> = crate::check::statuses(&type_name)
         .into_iter()
         .filter(|s| !crate::record::is_tombstone(s))
@@ -605,6 +633,22 @@ pub fn set(
             Some(c)
         }
     };
+    if let Some(rest) = rest {
+        if type_name != "item" || after != "done" {
+            return Err(Fail::Usage(
+                "--rest goes with an item set to status=done: the agreed part done, the rest archived".into(),
+            ));
+        }
+        one_line("--rest", rest)?;
+        if rest.trim().is_empty() {
+            return Err(Fail::Usage(
+                "--rest needs the part not done, in one line".into(),
+            ));
+        }
+    }
+    if after == "archived" && before != "archived" {
+        return archive_by_hand(store, &id, why, by_id.as_deref());
+    }
     if type_name == "open" && after == "closed" && by_id.is_none() && !note_only {
         return Err(Fail::Usage(format!(
             "closing {id} needs --by <the loop, review or deploy that closed it, or author>"
@@ -612,8 +656,15 @@ pub fn set(
     }
     let mut next = store.clone();
     let rel = {
+        let queue_end = crate::sunset::next_order(store);
         let rec = next.records.iter_mut().find(|r| r.id_str() == id).unwrap();
         rec.fm.set("status", Value::String(after.clone()));
+        if before == "archived" && after != "archived" {
+            rec.fm.keys.retain(|(k, _)| k != "archived_from");
+            if after == "queued" && order.is_none() && rec.fm.get("order").is_none() {
+                rec.fm.set("order", Value::Int(queue_end));
+            }
+        }
         if note_only {
             // Nothing below: the status and its fields are as they were.
         } else if type_name == "item" {
@@ -699,8 +750,132 @@ pub fn set(
         sync(rec);
         rec.rel.clone()
     };
+    let mut paths = vec![format!("{}/{rel}", store.config.store_rel)];
+    if let Some(rest) = rest {
+        paths.push(split_rest(&mut next, &id, rest, why, by_id.as_deref())?);
+    }
+    validate(store, &next)?;
+    Ok((next, paths))
+}
+
+/// `set <id> status=archived --why …`: archived by hand, with the same evidence a sunset
+/// run writes.
+fn archive_by_hand(
+    store: &Store,
+    id: &str,
+    why: &str,
+    by: Option<&str>,
+) -> Result<(Store, Vec<String>), Fail> {
+    let today = util::today_utc();
+    let sig = crate::sunset::gather(store, &today);
+    let rec = store.get(id).unwrap();
+    let a = crate::sunset::assess(store, &sig, rec);
+    let part = crate::sunset::evidence(store, &sig, &a, why, by.unwrap_or("hand"));
+    let mut next = store.clone();
+    let rec = next.records.iter_mut().find(|r| r.id_str() == id).unwrap();
+    crate::sunset::archive(rec, &today, why, &part, by);
+    let rel = rec.rel.clone();
     validate(store, &next)?;
     Ok((next, vec![format!("{}/{rel}", store.config.store_rel)]))
+}
+
+/// `set ITEM-X status=done --rest "…"`: the part agreed and done stays ITEM-X; the part not
+/// done becomes ITEM-X.2 (the next free part number), archived (back as parked when
+/// something links to it), and each links the other.
+fn split_rest(
+    next: &mut Store,
+    id: &str,
+    rest: &str,
+    why: &str,
+    by: Option<&str>,
+) -> Result<String, Fail> {
+    // The rest is the item's next part, `<id>.2` (or the next free number): the grammar items
+    // already have for a second part, whatever the prefix.
+    if id
+        .rsplit_once('.')
+        .map(|(_, n)| n.chars().all(|c| c.is_ascii_digit()))
+        .unwrap_or(false)
+    {
+        return Err(Fail::Usage(format!(
+            "{id} is itself a part; set the rest on the item it belongs to, or add an item for it"
+        )));
+    }
+    let rest_id = (2..100)
+        .map(|n| format!("{id}.{n}"))
+        .find(|c| next.get(c).is_none())
+        .ok_or_else(|| Fail::Conflict(format!("{id} has no free part number")))?;
+    let parsed = Id::parse(&rest_id)
+        .filter(|p| id::grammar_ok(p, "item"))
+        .ok_or_else(|| Fail::Usage(format!("{rest_id} is not a valid item id")))?;
+    let today = util::today_utc();
+    let (asked_by, areas, platform) = {
+        let done = next.get(id).unwrap();
+        (
+            done.fm.get_str("asked_by").unwrap_or("author").to_string(),
+            done.fm.get("areas").cloned(),
+            done.fm.get("platform").cloned(),
+        )
+    };
+    let title = rest.split_whitespace().collect::<Vec<_>>().join(" ");
+    let mut fm = Frontmatter::default();
+    fm.set("id", Value::String(rest_id.clone()));
+    fm.set("type", Value::String("item".into()));
+    fm.set("title", Value::String(title.clone()));
+    fm.set("date", Value::String(today.clone()));
+    fm.set("status", Value::String("parked".into()));
+    fm.set("asked_by", Value::String(asked_by));
+    if let Some(v) = areas {
+        fm.set("areas", v);
+    }
+    if let Some(v) = platform {
+        fm.set("platform", v);
+    }
+    fm.set("links", Value::List(vec![Value::String(id.to_string())]));
+    let body = format!("The part of {id} not done when its agreed part was ({today}): {title}\n");
+    let rel = id::rel_path(&parsed, "item", false)
+        .ok_or_else(|| Fail::Usage("cannot place this record".into()))?;
+    let mut rec = Record {
+        rel: rel.clone(),
+        raw: Vec::new(),
+        fm,
+        body,
+        body_line: 1,
+    };
+    sync(&mut rec);
+    // A rest whose words a guard names (`[sunset] guard_words`: a money, legal or account
+    // step, say) is a person's to decide: it stays parked, never archived unseen.
+    let held: Vec<String> = crate::sunset::title_guards(&next.config.sunset, &title);
+    if held.is_empty() {
+        let part = format!(
+            "{today}, by {}: split from {id} when its agreed part was done ({why}); this part was not, and is archived for later.\n\nArchived, not deleted: a new record that links to it, or `trailmark set` on it, brings it back as parked.\n",
+            by.unwrap_or("hand")
+        );
+        crate::sunset::archive(
+            &mut rec,
+            &today,
+            &format!("the rest of {id}, split when its agreed part was done"),
+            &part,
+            by,
+        );
+    } else {
+        let mut note = format!(
+            "{today} new → parked: the rest of {id}, split when its agreed part was done; not archived: {}",
+            held.join("; ")
+        );
+        if let Some(b) = by {
+            note.push_str(&format!(" (by {b})"));
+        }
+        rec.fm.set("status_note", Value::String(note));
+        sync(&mut rec);
+    }
+    if let Some(done) = next.records.iter_mut().find(|r| r.id_str() == id) {
+        done.fm.push_unique("links", &rest_id);
+        sync(done);
+    }
+    next.records.push(rec);
+    next.records.sort_by(|a, b| a.rel.cmp(&b.rel));
+    next.invalidate();
+    Ok(format!("{}/{rel}", next.config.store_rel))
 }
 
 /// Add or remove a figure on an existing record (`trailmark figure <id> --add "<path> | <caption>"`).
@@ -944,8 +1119,16 @@ pub fn close(store: &Store, req: &CloseRequest) -> Result<(Store, Vec<String>), 
         sync(rec);
         rel = rec.rel.clone();
     }
+    next.invalidate();
+    let mut paths = vec![format!("{}/{rel}", store.config.store_rel)];
+    // A part that cites an archived record brings it back.
+    for (rid, _, _) in crate::sunset::revive_new_refs(store, &mut next) {
+        if let Some(other) = next.get(&rid) {
+            paths.push(format!("{}/{}", store.config.store_rel, other.rel));
+        }
+    }
     validate(store, &next)?;
-    Ok((next, vec![format!("{}/{rel}", store.config.store_rel)]))
+    Ok((next, paths))
 }
 
 pub fn reserve(
@@ -987,7 +1170,7 @@ fn ensure_open(store: &Store) -> Result<(), Fail> {
 /// heading in another document) are not this write's, and they must not block every `add`
 /// until someone repairs history. Problems are compared without their line, because adding
 /// a field to a record moves the lines below it.
-fn validate(before: &Store, after: &Store) -> Result<(), Fail> {
+pub(crate) fn validate(before: &Store, after: &Store) -> Result<(), Fail> {
     after.invalidate();
     let opts = || CheckOpts {
         changed: false,

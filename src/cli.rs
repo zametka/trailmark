@@ -24,7 +24,7 @@ struct Cmd {
     bools: BTreeSet<String>,
 }
 
-const COMMANDS: &str = "init, show, find, context, terms, add, close, set, link, tag, retire, figure, reserve, index, check, why, measure, adapter";
+const COMMANDS: &str = "init, show, find, context, terms, add, close, set, link, tag, retire, figure, reserve, relevance, sunset, index, check, why, measure, adapter";
 
 /// `help`, `--help` and `--version` answer without a `trail.toml`: a reader who has not set
 /// one up yet is the reader who asks (a cold-read test hit exit 4 on `trailmark --help`).
@@ -64,6 +64,9 @@ fn help_without_store(args: &[String]) -> Option<Outcome> {
     }
     if topic == "set" {
         return Some(ok(SET_HELP.to_string()));
+    }
+    if topic == "sunset" || topic == "relevance" {
+        return Some(ok(SUNSET_HELP.to_string()));
     }
     if topic == "adapter" {
         return Some(ok(
@@ -118,11 +121,64 @@ const SET_HELP: &str = "trailmark set <ITEM-X|OPEN-N> status=<value> --why \"<on
   Writes status_note: \"<date> <old> → <new>: <why> (by <id>)\". Nothing else in the body changes.
   A note alone (no status=, or the status it has): \"<date> note: <why>\", the earlier note kept in
                 status_history; for a correction to the last why. Nothing else changes.
+  Archive:      status=archived --why \"<why>\" archives an item or open item by hand, with the
+                evidence `trailmark relevance` prints, in a ## Sunset part. A set on an archived
+                record with no status= brings it back to the status it had (archived_from).
+  Partial:      status=done --rest \"<the part not done>\" (an item): the agreed part is done; the
+                rest becomes <id>.2 (the next free part number), archived and linked both ways,
+                back as parked when something links to it.
   A loop or review is closed by `trailmark close`; a rule, decision or fact leaves by `trailmark retire`.
 Example:
   trailmark set ITEM-B1 status=done --why \"the till build shipped\" --by LOOP-B1
   trailmark set OPEN-0001 status=closed --why \"the scale was replaced\" --by LOOP-B1
   trailmark set OPEN-0001 --why \"correction: the spare log is still on the pass\" --by REV-B1
+  trailmark set ITEM-B1 status=done --why \"the till prints\" --rest \"the card reader\" --by LOOP-B1
+";
+
+const SUNSET_HELP: &str = "trailmark relevance <id>… [--today YYYY-MM-DD]
+  Prints why a record is kept or could be archived: its own last touch, the records that cite it,
+  the commits that cite it, and its neighbours (the records it links and that link it), each with
+  its points, then the score and the verdict. Settings: [sunset] in trail.toml.
+
+trailmark sunset [--dry-run] [--apply --by <id|author>] [--except <id,id>] [--today YYYY-MM-DD]
+  Lists the item and open records that could be archived, in three groups:
+    clear       score 0, older than the window, no unfinished or archived neighbour, at least
+                one neighbour finished after it was written that is not where it came from
+                (origin_fields, pair_fields), no guard; --apply archives these and only these;
+    borderline  anything else that is not kept: a guard (a status, a field, a title word, a
+                citation in code, a rule or decision in force that names it), a weak recent
+                signal, an unfinished neighbour, or nothing finished after it but its origin;
+    keep        a live neighbour, or a score at or above [sunset] keep.
+  --dry-run is the default; nothing is written without --apply. Time alone never archives, and
+  a live neighbour always keeps a record.
+  Archived records keep their file and text, leave the open index and the item queue, show in
+  `trailmark show` and `trailmark find --archived`, and come back to their earlier status when a
+  new record links to them or `trailmark set` touches them. `trailmark check` warns (C15) when a
+  record written after the archive names one and did not bring it back (a merge, a hand edit).
+
+The model (each a key of [sunset], with its default):
+  window_days = 21   a touch, mention or commit counts when this recent
+  touch = 3          points for the record's own last touch inside the window
+  mention = 1        points per citing record dated inside the window
+  commit = 1         points per commit message inside the window that cites it
+  live_neighbour = 2 points per live neighbour
+  cap = 3            mentions, commits and live neighbours each count at most this many
+  keep = 2           a score at or above this keeps the record
+  bulk_commit_files = 25   a commit changing more record files is a sweep, not a touch
+  types = [\"item\", \"open\"]                       what can be archived
+  candidates = [\"queued\", \"waiting\", \"parked\", \"open\"]   the statuses considered
+  live = [\"running\", \"built\"]                    a neighbour in these is live
+  unfinished = [\"queued\", \"waiting\", \"parked\", \"open\", \"triaged\"]  live only if touched in the window
+  conventions = [\"rule\", \"decision\", \"fact\", \"charter\"]  neither live nor finished
+  origin_fields = [\"opened_by\"]   where a record came from: its closing is not moving past it
+  pair_fields = [\"reviews\"]       pairs one piece of work (a loop and its review) for origin_fields
+  guard_statuses = [\"waiting\"]
+  guard_fields = [\"owner=author\", \"severity=high\"]   field=value pairs
+  guard_words = []                 title words, for example [\"legal\", \"payment\"]
+Example:
+  trailmark relevance OPEN-0001
+  trailmark sunset                                  # the dry run
+  trailmark sunset --apply --by LOOP-B2 --except ITEM-B1
 ";
 
 /// A loop or review named by its short key (`B1`) is the record `LOOP-B1` / `REV-B1`;
@@ -230,6 +286,8 @@ pub fn dispatch(args: &[String], stdin: &str) -> Outcome {
         "link" => link(&root, &rest),
         "retire" => retire(&root, &rest),
         "set" => set(&root, &rest),
+        "relevance" => relevance_cmd(&root, &rest),
+        "sunset" => sunset_cmd(&root, &rest),
         "figure" => figure(&root, &rest),
         "tag" => tag(&root, &rest),
         "reserve" => reserve(&root, &rest),
@@ -303,7 +361,7 @@ fn flags_of(name: &str) -> Option<&'static [&'static str]> {
         "init" => &[],
         "show" => &["part", "fields", "links", "budget"],
         "find" => &[
-            "type", "area", "status", "since", "part", "limit", "snippet",
+            "type", "area", "status", "since", "part", "limit", "snippet", "archived",
         ],
         "context" => &[
             "loop", "review", "item", "core", "budget", "area", "explain", "terms",
@@ -329,7 +387,9 @@ fn flags_of(name: &str) -> Option<&'static [&'static str]> {
         "close" => &["gates", "review", "verdict", "part", "field"],
         "link" => &["rel", "remove"],
         "retire" => &["why", "by"],
-        "set" => &["why", "by"],
+        "set" => &["why", "by", "rest"],
+        "relevance" => &["today"],
+        "sunset" => &["apply", "dry-run", "by", "except", "today"],
         "figure" => &["add", "drop"],
         "tag" => &["add", "drop"],
         "reserve" => &["for"],
@@ -365,6 +425,7 @@ fn ledger_lock(root: &Path) -> Result<Option<util::Lock>, String> {
 fn writes(name: &str, cmd: &Cmd) -> bool {
     match name {
         "add" | "close" | "link" | "retire" | "set" | "reserve" | "figure" | "tag" => true,
+        "sunset" => cmd.bools.contains("apply"),
         "index" => !cmd.bools.contains("check"),
         _ => false,
     }
@@ -388,6 +449,8 @@ fn is_bool(name: &str) -> bool {
             | "with-new"
             | "all"
             | "help"
+            | "apply"
+            | "archived"
     )
 }
 
@@ -667,6 +730,7 @@ fn find(root: &Path, cmd: &Cmd) -> Outcome {
         && !["type", "area", "status", "since"]
             .iter()
             .any(|f| cmd.opt(f).is_some())
+        && !cmd.bools.contains("archived")
     {
         return usage("find needs words, or a filter (--type, --area, --status, --since)");
     }
@@ -700,6 +764,9 @@ fn find(root: &Path, cmd: &Cmd) -> Outcome {
                 continue;
             }
         } else if is_tombstone(rec.status()) && !show_tombs {
+            continue;
+        } else if rec.status() == "archived" && !cmd.bools.contains("archived") {
+            // Archived records are found on request: `--archived` or `--status archived`.
             continue;
         }
         if is_tombstone(rec.status()) && !show_tombs {
@@ -998,6 +1065,7 @@ fn add(root: &Path, cmd: &Cmd, stdin: &str) -> Outcome {
                         stderr.push('\n');
                     }
                 }
+                stderr.push_str(&crate::sunset::revived_lines(&store, &next));
                 if cmd.format() == "json" {
                     stdout = format!(
                         "{{\"id\":{},\"path\":{}}}\n",
@@ -1013,6 +1081,194 @@ fn add(root: &Path, cmd: &Cmd, stdin: &str) -> Outcome {
             }
             Err(e) => mutate_fail(e),
         },
+        Err(e) => mutate_fail(e),
+    }
+}
+
+/// The written paths on stdout; the archived records a write brought back on stderr.
+fn with_revived(before: &Store, after: &Store, paths: Vec<String>) -> Outcome {
+    let mut out = ok(paths.into_iter().map(|p| format!("{p}\n")).collect());
+    out.stderr = crate::sunset::revived_lines(before, after);
+    out
+}
+
+fn relevance_cmd(root: &Path, cmd: &Cmd) -> Outcome {
+    let store = match load(root) {
+        Ok(s) => s,
+        Err(e) => return e,
+    };
+    if cmd.positionals.is_empty() {
+        return usage("relevance <id>… [--today YYYY-MM-DD]");
+    }
+    let today = match crate::sunset::today_or(cmd.opt("today")) {
+        Ok(t) => t,
+        Err(e) => return usage(e),
+    };
+    let sig = crate::sunset::gather(&store, &today);
+    let mut stdout = String::new();
+    let mut stderr = String::new();
+    let mut code = 0;
+    for token in &cmd.positionals {
+        match store.resolve_token(token, true) {
+            Resolved::One(id) if store.get(&id.canonical()).is_some() => {
+                let rec = store.get(&id.canonical()).unwrap();
+                if !stdout.is_empty() {
+                    stdout.push('\n');
+                }
+                let a = crate::sunset::assess(&store, &sig, rec);
+                stdout.push_str(&crate::sunset::render(&store, &sig, &a));
+            }
+            Resolved::Malformed => return usage(format!("malformed id {token}")),
+            _ => {
+                code = 1;
+                stderr.push_str(&missing(&store, token));
+            }
+        }
+    }
+    Outcome {
+        code,
+        stdout,
+        stderr,
+    }
+}
+
+fn sunset_cmd(root: &Path, cmd: &Cmd) -> Outcome {
+    use crate::sunset::{self, Verdict};
+    let store = match load(root) {
+        Ok(s) => s,
+        Err(e) => return e,
+    };
+    let apply = cmd.bools.contains("apply");
+    if apply && cmd.bools.contains("dry-run") {
+        return usage("sunset takes --dry-run (the default) or --apply, not both");
+    }
+    let by = cmd.opt("by");
+    if apply && by.is_none() {
+        return usage("sunset --apply needs --by <the loop or review that runs it, or author>");
+    }
+    let today = match sunset::today_or(cmd.opt("today")) {
+        Ok(t) => t,
+        Err(e) => return usage(e),
+    };
+    // A later "today" makes every recent signal look old: it may be read, never applied.
+    if apply && today > util::today_utc() {
+        return usage(format!(
+            "sunset --apply --today {today}: a date after today is for a dry run only"
+        ));
+    }
+    let except: BTreeSet<String> = cmd
+        .values
+        .get("except")
+        .cloned()
+        .unwrap_or_default()
+        .iter()
+        .flat_map(|v| split_csv(v))
+        .map(|t| canon_or(&t))
+        .collect();
+    for id in &except {
+        if store.get(id).is_none() {
+            return Outcome {
+                code: 1,
+                stdout: String::new(),
+                stderr: missing(&store, id),
+            };
+        }
+    }
+    let by_id = match &by {
+        None => None,
+        Some(b) if record::is_sentinel(b) => Some(b.clone()),
+        Some(b) => match Id::parse(b) {
+            Some(i) if store.get(&i.canonical()).is_some() => Some(i.canonical()),
+            _ => {
+                return Outcome {
+                    code: 1,
+                    stdout: String::new(),
+                    stderr: missing(&store, b),
+                }
+            }
+        },
+    };
+    let sig = sunset::gather(&store, &today);
+    let mut all: Vec<sunset::Assessment> = store
+        .records
+        .iter()
+        .filter(|r| sunset::is_candidate(&store.config.sunset, r))
+        .map(|r| sunset::assess(&store, &sig, r))
+        .collect();
+    all.sort_by(|a, b| {
+        a.verdict
+            .cmp(&b.verdict)
+            .then(a.score.cmp(&b.score))
+            .then(a.id.cmp(&b.id))
+    });
+    let s = &store.config.sunset;
+    let mut stdout = format!(
+        "trailmark sunset{} — window {} days ({} to {}), keeps at score {}{}\n",
+        if apply {
+            " --apply"
+        } else {
+            " (dry run: nothing written; --apply archives the clear group)"
+        },
+        s.window_days,
+        sig.window_start,
+        today,
+        s.keep,
+        if sig.git {
+            ""
+        } else {
+            "; no git history here, so no commit signals"
+        }
+    );
+    let mut clear_ids = Vec::new();
+    for (v, head) in [
+        (
+            Verdict::Clear,
+            "Clear: every neighbour finished, nothing recent, no guard",
+        ),
+        (Verdict::Borderline, "Borderline: for a person to decide"),
+        (Verdict::Keep, "Keep"),
+    ] {
+        let items: Vec<&sunset::Assessment> = all.iter().filter(|a| a.verdict == v).collect();
+        stdout.push_str(&format!("\n## {head} ({})\n", items.len()));
+        for a in items {
+            let skip = except.contains(&a.id);
+            if skip {
+                stdout.push_str("(--except) ");
+            }
+            stdout.push_str(&sunset::line(a));
+            if v == Verdict::Clear && !skip {
+                clear_ids.push(a.id.clone());
+            }
+        }
+    }
+    let Some(by_id) = by_id.filter(|_| apply) else {
+        return ok(stdout);
+    };
+    let mut next = store.clone();
+    for a in all.iter().filter(|a| clear_ids.contains(&a.id)) {
+        let why = format!("sunset: {}", a.reason);
+        let part = sunset::evidence(&store, &sig, a, &why, &by_id);
+        if let Some(rec) = next.records.iter_mut().find(|r| r.id_str() == a.id) {
+            sunset::archive(rec, &util::today_utc(), &why, &part, Some(&by_id));
+        }
+    }
+    next.invalidate();
+    if let Err(e) = mutate::validate(&store, &next) {
+        return mutate_fail(e);
+    }
+    match mutate::commit_store(root, &store, &next) {
+        Ok(paths) => {
+            stdout.push_str(&format!(
+                "\narchived {} record{}:\n",
+                clear_ids.len(),
+                if clear_ids.len() == 1 { "" } else { "s" }
+            ));
+            for p in paths {
+                stdout.push_str(&p);
+                stdout.push('\n');
+            }
+            ok(stdout)
+        }
         Err(e) => mutate_fail(e),
     }
 }
@@ -1060,7 +1316,7 @@ fn close(root: &Path, cmd: &Cmd) -> Outcome {
     };
     match mutate::close(&store, &req) {
         Ok((next, _)) => match mutate::commit_store(root, &store, &next) {
-            Ok(paths) => ok(paths.into_iter().map(|p| format!("{p}\n")).collect()),
+            Ok(paths) => with_revived(&store, &next, paths),
             Err(e) => mutate_fail(e),
         },
         Err(e) => mutate_fail(e),
@@ -1083,7 +1339,7 @@ fn link(root: &Path, cmd: &Cmd) -> Outcome {
     }
     match mutate::link(&store, &from, &to, &rel, cmd.bools.contains("remove")) {
         Ok((next, _)) => match mutate::commit_store(root, &store, &next) {
-            Ok(paths) => ok(paths.into_iter().map(|p| format!("{p}\n")).collect()),
+            Ok(paths) => with_revived(&store, &next, paths),
             Err(e) => mutate_fail(e),
         },
         Err(e) => mutate_fail(e),
@@ -1136,9 +1392,10 @@ fn set(root: &Path, cmd: &Cmd) -> Outcome {
         return usage(USE);
     }
     let by = cmd.opt("by");
-    match mutate::set(&store, id, &pairs, &why, by.as_deref()) {
+    let rest = cmd.opt("rest");
+    match mutate::set(&store, id, &pairs, &why, by.as_deref(), rest.as_deref()) {
         Ok((next, _)) => match mutate::commit_store(root, &store, &next) {
-            Ok(paths) => ok(paths.into_iter().map(|p| format!("{p}\n")).collect()),
+            Ok(paths) => with_revived(&store, &next, paths),
             Err(e) => mutate_fail(e),
         },
         Err(e) => mutate_fail(e),

@@ -18,6 +18,7 @@ mod relate;
 mod scan;
 mod search;
 mod store;
+mod sunset;
 mod terms;
 mod typehelp;
 mod util;
