@@ -110,6 +110,8 @@ printf '[[term]]\nname = "tray code"\narea = "app"\nsays = ["renamed field"]\nid
 | `terms` | `trailmark terms` |
 | `close` | `trailmark close P1 --review owed --gates "trailmark check" --part built=built.md --part verified=verified.md --part gates=gates.md --part not-verified=not-verified.md --part lessons=lessons.md` |
 | `set` | `trailmark set OPEN-0001 status=closed --why "the scale was replaced" --by LOOP-P1` |
+| `relevance` | `trailmark relevance OPEN-0001` |
+| `sunset` | `trailmark sunset` |
 | `link` | `trailmark link LOOP-P1 RULE-1 --rel missed` |
 | `tag` | `trailmark tag RULE-1 --add worktree` |
 | `retire` | `trailmark retire RULE-1 --why "superseded"` |
@@ -122,6 +124,8 @@ printf '[[term]]\nname = "tray code"\narea = "app"\nsays = ["renamed field"]\nid
 `close` refuses a loop while any part still says `Pending.`, and names those parts, so each one the loop does not have yet needs its `--part`. A `figure` path is relative to the store, and the file has to be there first. `why` takes `<file>:<line>`, a whole `<file>`, or a commit; for a record, use `trailmark show RULE-1 --links`. A citation usually sits on the comment above the code, so a line with none names what the file does cite. `tag` adds a word `find` and `context` then reach a rule by.
 
 `add` of a rule prints a line on stderr saying to cite the new id at the line it protects, unless `check` would not ask for one (`paths = []`, or `include = []`). `add` of a rule or a decision prints a warning on stderr when it reads like a live one, naming up to three with their titles. It does the same with `--format json`, where stdout stays one object. It writes the record anyway, refuses nothing, and exits 0.
+
+`relevance` prints why a record is kept or could be archived. `sunset` lists what could be archived and writes nothing without `--apply`. Both are under [Relevance and sunset](#relevance-and-sunset).
 
 `trailmark add <type> --help` lists what that type requires. `trailmark help adapter` says what `--force` replaces. A new project starts with `trailmark init` and `trailmark add`.
 
@@ -148,6 +152,16 @@ Ids are minted. The defaults:
 A loop's numbers live in `docs/records/reservations/<id>.toml`, and in a ledger under the git common directory so two worktrees do not take the same block. The ledger is not committed.
 
 `index/` is a local cache. `trailmark index` writes it, with its own `.gitignore`. `commit_index = true` commits the index and `trailmark check` refuses a stale file.
+
+## Relevance and sunset
+
+Items and open items pile up. `trailmark relevance <id>` scores how connected one still is, from four named signals: its own recent touch, recent records that cite it, recent commits that name it, and live neighbours. `trailmark sunset` sorts the items and open items into clear, borderline and keep, and writes nothing. `trailmark sunset --apply --by <id>` archives the clear group only.
+
+A record is clear when nothing recent touched or named it, nothing around it is unfinished, at least one neighbour finished after it was written, and no guard holds it. Time alone never archives, and a live neighbour always keeps a record. The guards are a status (`waiting`), a field (`owner=author`, `severity=high`), title words, a citation in code, and a rule or decision in force that names the record.
+
+Archived is a status, never a deletion. The record keeps its file, names its old status in `archived_from`, and carries its evidence in a `## Sunset` part. It leaves the open index and the item queue, and `find --archived` reaches it. A new citation, a link, or a `set` brings it back to the status it had. `set ITEM-B1 status=done --rest "<the part not done>"` archives the rest as `ITEM-B1.2`.
+
+`[sunset]` in `trail.toml` sets the window, the points, which statuses are live, and the guards. Without it the defaults apply. [`docs/SUNSET.md`](docs/SUNSET.md) has the model, every key, and its default.
 
 ## The read guard, and its limits
 

@@ -59,6 +59,7 @@ Every key `trail.toml` accepts (an unknown one is an error, exit 4, with the nea
 | `review_step` | charter id included in a `--review` bundle; follows `superseded_by` |
 | `[[measure.task]]` | `name`, `text`, `areas`: the bundles `trailmark measure` sizes |
 | `[check]`, `[adapters.<name>]` | `legacy_context_refs`; `memory_md` |
+| `[sunset]` | relevance and archiving: the window, the points, the live and unfinished statuses, the guards. Every key has a default; `docs/SUNSET.md` lists them |
 
 Leave `[[alias_pattern]]` out. Those patterns tell the checker how this repo already cites rules (`§2.10`, `Review of B1`, `#4`). Copying another project's patterns makes `trailmark check` fail on numbers that were never ids.
 
@@ -189,7 +190,7 @@ Each folder in `adapters/` has an `install.toml` that says which files go where 
 
 `adapter install` copies files and prints a line diff for any target that exists and differs; it replaces those only with `--force`. `--force` replaces the copied files (the skill, both hook scripts, never-whole.txt, and the memory index when one is configured). A missing settings file is created, with or without `--force`. An existing settings file is never replaced: the block to merge is printed and the command exits 0. Without `--force`, a differing copied file is left alone and the command exits 7, having written nothing else. It does not edit an existing `AGENTS.md`. Paste `agents-block.md` yourself, or let `trailmark init` write `AGENTS.md` when the file is absent. Without a hook, that block is a request. Nothing enforces it.
 
-Every command that writes (`add`, `set`, `link`, `retire`, `figure`, `reserve`, `index`) holds `<store>/.trail.lock` for its whole read-change-write; a second writer waits up to 30 s (`TRAIL_LOCK_WAIT_MS`), then exits 7. A malformed `reservations.toml`, `reservations/<owner>.toml`, `ambiguous.toml` or `waivers.toml` is an error (exit 4), never "nothing in it". Each write goes through its own temp file.
+Every command that writes (`add`, `set`, `link`, `retire`, `figure`, `reserve`, `index`, `sunset --apply`) holds `<store>/.trail.lock` for its whole read-change-write; a second writer waits up to 30 s (`TRAIL_LOCK_WAIT_MS`), then exits 7. A malformed `reservations.toml`, `reservations/<owner>.toml`, `ambiguous.toml` or `waivers.toml` is an error (exit 4), never "nothing in it". Each write goes through its own temp file.
 
 `find --part <name>` searches only that part (`find loaf --part not-verified`). `measure --tasks <file>` reads `[[task]]` tables (`name`, `text`, `areas`). An unknown flag is a usage error (exit 2).
 

@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+`trailmark relevance <id>` says how connected a record still is. It prints four named signals with their points: the record's own recent touch, recent records that cite it, recent commits that name it, and live neighbours, then the score and the verdict. `trailmark sunset` sorts the items and open items into clear, borderline and keep. It is a dry run unless you pass `--apply --by <id>`, and `--apply` archives the clear group only. Time alone never archives: a record is clear only when at least one neighbour finished after it was written, none is unfinished or archived, nothing recent touched or named it, and no guard holds it. A live neighbour always keeps a record. `docs/SUNSET.md` explains the model.
+
+`archived` is a new status of items and open items. An archived record keeps its file and text, names its old status in `archived_from`, and carries its evidence in a `## Sunset` part, which `check` requires. It leaves the open index and the item queue, `show` prints it, and `find` reaches it with `--archived` or `--status archived`. A new record that cites it, a `link` on either side, a `close` part that cites it, or a `set` brings it back to the status it had, and the write says so on stderr. `set <id> status=archived --why "…"` archives by hand. `set <id> status=done --rest "…"` marks an item done and writes the part not done as `<id>.2`, archived and linked both ways. `check` warns (C15) when a record written after an archive names the archived one and did not bring it back.
+
+`[sunset]` in `trail.toml` sets the window, the points, the candidate, live and unfinished statuses, the fields that name a record's origin, and the guards. Every key has a default. A loop or review running in another worktree is now found by the configured `[ids]` prefixes; before, only `LOOP-` and `REV-` were read.
+
+Upgrading from 0.1.3:
+
+- A `trail.toml` without `[sunset]` works as before. Nothing is archived until someone runs `trailmark sunset --apply` or sets `status=archived`.
+- Records written before keep validating. `archived_from` is a new known field, and `archived` a new status.
+- The default guards hold an open item with `owner: author` or `severity: high`, and an item that is `waiting`. Set `guard_fields = []` to drop the field guards, or add `guard_words` in your project's language.
+- An older trailmark refuses `[sunset]` as an unknown key (exit 4), and its `check` reports an archived record as an error (C02). Upgrade every checkout before the first archive lands.
+
 ## 0.1.3 — 2026-11-06
 
 The README now says how this is meant to work: search cannot be relied on to find a rule, so a rule reaches an agent at the line it protects. `docs/START.md`, the `AGENTS.md` block, and the skill teach the same loop: `why` before changing a cited line, `find` before adding a rule, and the printed id cited at the line it protects, or in the test that enforces it. The measurement is unchanged. The block is 1,325 bytes, it was 1,341.
