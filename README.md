@@ -6,7 +6,7 @@
 
 It is a record book, a bundle, a checker and a guard. It is not a search engine. Finding one rule from a vaguely worded task does not beat a random draw on specific hits. The numbers are under [What it does not do](#what-it-does-not-do).
 
-Version 0.1.3. License: MIT OR Apache-2.0 (see `LICENSE-MIT` and `LICENSE-APACHE`). Copyright 2026 Konstantin Gorodinskii. Source: https://github.com/zametka/trailmark.
+Version 0.2.0. License: MIT OR Apache-2.0 (see `LICENSE-MIT` and `LICENSE-APACHE`). Copyright 2026 Konstantin Gorodinskii. Source: https://github.com/zametka/trailmark.
 
 ## How this is meant to work
 
@@ -235,4 +235,4 @@ python3 -I eval/lookalike_eval.py target/release/trailmark
 
 The release flags keep a home directory out of the binary. The eval is the synthetic example only. It needs `python3` and the standard library. It checks that the harness runs. It does not measure recall.
 
-A new version is published by publishing a GitHub release of the version tag (`0.1.3`). That runs fmt, clippy, and the tests, then `cargo publish --locked`. The steps are in `CONTRIBUTING.md`.
+A new version is published by publishing a GitHub release of the version tag (`0.2.0`). That runs fmt, clippy, and the tests, then `cargo publish --locked`. The steps are in `CONTRIBUTING.md`.

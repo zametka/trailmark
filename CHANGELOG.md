@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 — 2026-11-29
 
 `trailmark relevance <id>` says how connected a record still is. It prints four named signals with their points: the record's own recent touch, recent records that cite it, recent commits that name it, and live neighbours, then the score and the verdict. `trailmark sunset` sorts the items and open items into clear, borderline and keep. It is a dry run unless you pass `--apply --by <id>`, and `--apply` archives the clear group only. Without git signals (no `git`, or a root that is not the top of its work tree) more records look clear, so the dry run warns and `--apply` refuses with exit 7 unless `--without-git` is passed. Time alone never archives: a record is clear only when at least one neighbour finished after it was written, none is unfinished or archived, nothing recent touched or named it, and no guard holds it. A live neighbour always keeps a record. `docs/SUNSET.md` explains the model.
 
@@ -26,7 +26,7 @@ Upgrading from 0.1.3:
 - The default guards hold an open item with `owner: author` or `severity: high`, and an item that is `waiting`. Set `guard_fields = []` to drop the field guards, or add `guard_words` in your project's language.
 - An older trailmark refuses `[sunset]` and `command` as unknown keys (exit 4), and its `check` reports an archived record as an error (C02). Upgrade every checkout before the first archive lands.
 
-## 0.1.3 — 2026-11-06
+## 0.1.3 — 2026-11-06 (never published; its changes ship in 0.2.0)
 
 The README now says how this is meant to work: search cannot be relied on to find a rule, so a rule reaches an agent at the line it protects. `docs/START.md`, the `AGENTS.md` block, and the skill teach the same loop: `why` before changing a cited line, `find` before adding a rule, and the printed id cited at the line it protects, or in the test that enforces it. The measurement is unchanged. The block is 1,325 bytes, it was 1,341.
 
