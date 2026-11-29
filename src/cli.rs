@@ -889,9 +889,10 @@ fn find(root: &Path, cmd: &Cmd) -> Outcome {
             .filter(|s| !s.is_empty())
             .unwrap_or_else(|| rec.title());
         stdout.push_str(&format!(
-            "{}  {}  {}  {}  {}\n",
+            "{}  {}  {}  {}  {}  {}\n",
             rec.id_str(),
             rec.type_name(),
+            state_of(rec),
             rec.date(),
             rec.areas().join(","),
             label
@@ -2161,6 +2162,20 @@ fn value_json(value: &Value) -> String {
     }
 }
 
+/// What a hit's line says about its state: the status, and for an open item its severity and
+/// owner, the three a triage reads before it opens the record.
+fn state_of(rec: &Record) -> String {
+    let mut out = vec![rec.status().to_string()];
+    if rec.type_name() == "open" {
+        for key in ["severity", "owner"] {
+            if let Some(v) = rec.fm.get_str(key).filter(|v| !v.is_empty()) {
+                out.push(v.to_string());
+            }
+        }
+    }
+    out.join(" ")
+}
+
 fn find_json(store: &Store, hits: &[(String, f64, bool)]) -> String {
     let mut body = String::from("{\"hits\":[");
     for (i, (id, score, _)) in hits.iter().enumerate() {
@@ -2169,9 +2184,12 @@ fn find_json(store: &Store, hits: &[(String, f64, bool)]) -> String {
             body.push(',');
         }
         body.push_str(&format!(
-            "{{\"id\":{},\"type\":{},\"date\":{},\"areas\":{},\"title\":{},\"score\":{score}}}",
+            "{{\"id\":{},\"type\":{},\"status\":{},\"severity\":{},\"owner\":{},\"date\":{},\"areas\":{},\"title\":{},\"score\":{score}}}",
             util::json_escape(&rec.id_str()),
             util::json_escape(rec.type_name()),
+            util::json_escape(rec.status()),
+            util::json_escape(rec.fm.get_str("severity").unwrap_or("")),
+            util::json_escape(rec.fm.get_str("owner").unwrap_or("")),
             util::json_escape(rec.date()),
             json_strings(&rec.areas()),
             util::json_escape(rec.title())

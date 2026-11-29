@@ -6086,3 +6086,38 @@ fn the_command_a_project_runs_is_the_name_it_reads() {
         bad.stderr
     );
 }
+
+/// A triage reads a hit's state before it opens the record: the status, and for an open item
+/// its severity and owner, on the line and in the JSON.
+#[test]
+fn find_says_each_hits_status_and_an_open_items_severity_and_owner() {
+    let root = prepared();
+    let out = trailmark(&root.path, &["find", "spare oven log", "--type", "open"]);
+    expect(&out, 0, "find");
+    let line = out
+        .stdout
+        .lines()
+        .find(|l| l.starts_with("OPEN-0205"))
+        .unwrap_or_else(|| panic!("{}", out.stdout));
+    assert!(
+        line.starts_with("OPEN-0205  open  open low author  2026-10-24  security  "),
+        "{line}"
+    );
+    let out = trailmark(&root.path, &["find", "--type", "open", "--format", "json"]);
+    expect(&out, 0, "find json");
+    assert!(
+        out.stdout.contains(
+            r#""id":"OPEN-0205","type":"open","status":"open","severity":"low","owner":"author""#
+        ),
+        "{}",
+        out.stdout
+    );
+    let out = trailmark(&root.path, &["find", "--type", "loop", "--status", "done"]);
+    assert!(
+        out.stdout
+            .lines()
+            .all(|l| l.split("  ").nth(2) == Some("done")),
+        "{}",
+        out.stdout
+    );
+}

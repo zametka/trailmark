@@ -12,10 +12,13 @@
 
 `check` and every write are faster on a large store. The id scheme is shared instead of copied for each id read, and the citation pattern is built once per scheme: `check` of a store of 4,000 records went from 11 s to under 5 s. A write checks the store before it only when the store after it has an error, which halves the time of `set`, `link` and `tag` on a clean store.
 
+`find` prints each hit's status after its type, and for an open item its severity and owner: `OPEN-0001  open  open low author  2026-04-02  app  …`. `--format json` carries `status`, `severity` and `owner`. A script that split a text line on its columns reads the date one column later; the id stays the first.
+
 A deploy's `target: phone` is read as `target: mobile`: it needs the same fields, and it takes the mobile place in the deploys index and in the one-live-deploy-per-target check. A store written before the name `mobile` checks clean.
 
 Upgrading from 0.1.3:
 
+- A script that read `find`'s text by column position reads the date, areas and title one column later. JSON keeps every key it had.
 - A `trail.toml` without `[sunset]` works as before. Nothing is archived until someone runs `trailmark sunset --apply` or sets `status=archived`.
 - Records written before keep validating. `archived_from` is a new known field, and `archived` a new status.
 - The default guards hold an open item with `owner: author` or `severity: high`, and an item that is `waiting`. Set `guard_fields = []` to drop the field guards, or add `guard_words` in your project's language.
