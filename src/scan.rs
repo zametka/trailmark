@@ -290,7 +290,24 @@ fn part_of(value: &str) -> Option<String> {
 
 pub fn is_path_token(s: &str) -> bool {
     let base = s.split('#').next().unwrap_or(s);
-    base.contains('/') || base.ends_with(".md") || base.ends_with(".txt") || base.ends_with(".sh")
+    base.contains('/')
+        || base.ends_with(".md")
+        || base.ends_with(".txt")
+        || base.ends_with(".sh")
+        || root_file_name(base)
+}
+
+/// `trail.toml`, `Cargo.lock`: a file at the root, named with an extension, that is no id.
+fn root_file_name(s: &str) -> bool {
+    let Some((stem, ext)) = s.rsplit_once('.') else {
+        return false;
+    };
+    !stem.is_empty()
+        && !ext.is_empty()
+        && ext.chars().all(|c| c.is_ascii_alphanumeric())
+        && s.chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
+        && crate::id::Id::parse(s).is_none()
 }
 
 pub fn path_targets(rec: &Record) -> Vec<(String, usize, String)> {

@@ -14,6 +14,8 @@
 
 `find` prints each hit's status after its type, and for an open item its severity and owner: `OPEN-0001  open  open low author  2026-04-02  app  …`. `--format json` carries `status`, `severity` and `owner`. A script that split a text line on its columns reads the date one column later; the id stays the first.
 
+`link <id> trail.toml --rel links` links a file at the repository root. A path without a slash was refused as a malformed id; a word with an extension that is no id and names a root file is now that file, and `check` reports it when it is gone.
+
 A deploy's `target: phone` is read as `target: mobile`: it needs the same fields, and it takes the mobile place in the deploys index and in the one-live-deploy-per-target check. A store written before the name `mobile` checks clean.
 
 Upgrading from 0.1.3:

@@ -6121,3 +6121,48 @@ fn find_says_each_hits_status_and_an_open_items_severity_and_owner() {
         out.stdout
     );
 }
+
+/// A file at the repository root has no slash, and is still a file a record can link.
+#[test]
+fn a_root_file_links_without_a_slash() {
+    let root = prepared();
+    let out = trailmark(
+        &root.path,
+        &["link", "GUIDE-2.100", "trail.toml", "--rel", "links"],
+    );
+    expect(&out, 0, "link a root file");
+    let text = std::fs::read_to_string(root.path.join("store/rules/2.100.md")).unwrap();
+    assert!(text.contains("trail.toml"), "{text}");
+    expect(
+        &trailmark(&root.path, &["check"]),
+        0,
+        "check reads it as a path",
+    );
+    let out = trailmark(
+        &root.path,
+        &["link", "GUIDE-2.100", "nofile", "--rel", "links"],
+    );
+    assert_ne!(
+        out.code, 0,
+        "a word that is no file and no id is still refused"
+    );
+    // Checked as a path: gone, it is a dead link.
+    let out = trailmark(
+        &root.path,
+        &["link", "GUIDE-2.100", "notes.cfg", "--rel", "links"],
+    );
+    assert_ne!(out.code, 0, "a root file that does not exist is refused");
+    write(&root.path, "notes.cfg", "x\n");
+    let out = trailmark(
+        &root.path,
+        &["link", "GUIDE-2.100", "notes.cfg", "--rel", "links"],
+    );
+    expect(&out, 0, "link notes.cfg");
+    std::fs::remove_file(root.path.join("notes.cfg")).unwrap();
+    let out = trailmark(&root.path, &["check"]);
+    assert!(
+        out.stdout.contains("path notes.cfg does not exist"),
+        "{}",
+        out.stdout
+    );
+}

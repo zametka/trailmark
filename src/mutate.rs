@@ -312,7 +312,10 @@ pub fn link(
     // A file a record names is linked by its path from the repository root: a rule
     // and the file that broke it. It must exist, and only
     // `links` takes one.
-    if canonical(to).is_none() && rel == "links" && to.contains('/') {
+    // A file at the root (`Makefile`, `trail.toml`) has no slash: a word that is no id and
+    // names a file there is that file.
+    let root_file = !to.contains('/') && store.root.join(to).is_file();
+    if canonical(to).is_none() && rel == "links" && (to.contains('/') || root_file) {
         return link_path(store, &from_id, to, remove);
     }
     let to_id = canonical(to).ok_or_else(|| Fail::Usage(format!("malformed id {to}")))?;
