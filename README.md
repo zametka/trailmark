@@ -145,7 +145,7 @@ Ids are minted. The defaults:
 | item | `ITEM-P1` | A queue entry |
 | fact | `FACT-slug` | A trap, a tool, a recipe |
 | incident | `INC-0001` | Something that went wrong |
-| deploy | `DEP-N` | A deploy. Refused unless a person has given the word |
+| deploy | `DEP-N` | A deploy. Refused unless a person has given the word. `target` is `web`, `mobile` (or `phone`, the same), or `infra` |
 
 `[ids]` in `trail.toml` changes the prefixes. `rule_style = "section"` numbers rules `<prefix>-2.N` instead of `<prefix>-N`. Omitted, the table is the defaults above.
 

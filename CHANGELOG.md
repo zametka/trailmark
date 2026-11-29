@@ -8,6 +8,8 @@
 
 `[sunset]` in `trail.toml` sets the window, the points, the candidate, live and unfinished statuses, the fields that name a record's origin, and the guards. Every key has a default. A loop or review running in another worktree is now found by the configured `[ids]` prefixes; before, only `LOOP-` and `REV-` were read.
 
+A deploy's `target: phone` is read as `target: mobile`: it needs the same fields, and it takes the mobile place in the deploys index and in the one-live-deploy-per-target check. A store written before the name `mobile` checks clean.
+
 Upgrading from 0.1.3:
 
 - A `trail.toml` without `[sunset]` works as before. Nothing is archived until someone runs `trailmark sunset --apply` or sets `status=archived`.

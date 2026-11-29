@@ -146,7 +146,7 @@ pub const TYPES: &[TypeHelp] = &[
         required: &[
             ("<N>", "positional: the deploy number"),
             ("--title \"<one line>\"", ""),
-            ("--field target=<t>", "web | mobile | infra"),
+            ("--field target=<t>", "web | mobile | infra (phone is read as mobile)"),
             ("--field time=<YYYY-MM-DDTHH:MMZ>", ""),
             ("--field authorized_by=author", "only the author authorizes"),
             ("--field word=\"<what they said>\"", "and --field word_date=<YYYY-MM-DD>"),

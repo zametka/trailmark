@@ -5940,3 +5940,71 @@ fn init_scans_test_and_spec_and_still_leaves_sample_data_out() {
     assert!(out.stdout.contains("2 code references"), "{}", out.stdout);
     assert!(!out.stdout.contains("C24"), "{}", out.stdout);
 }
+
+/// A store written before the target was named `mobile` says `phone`: the same checks and the
+/// same place in the deploys index.
+#[test]
+fn a_phone_deploy_is_a_mobile_deploy() {
+    let root = prepared();
+    let add = |key: &str, extra: &[&str]| {
+        let mut args = vec![
+            "add",
+            "deploy",
+            key,
+            "--title",
+            "The handset build",
+            "--field",
+            "target=phone",
+            "--field",
+            "time=2026-10-27T12:00Z",
+            "--field",
+            "authorized_by=author",
+            "--field",
+            "word=ship it",
+            "--field",
+            "word_date=2026-10-27",
+            "--field",
+            "backup=none",
+            "--field",
+            "backup_word=no backup",
+            "--field",
+            "carries=LOOP-BK1",
+            "--field",
+            "rollback=a higher build",
+        ];
+        args.extend_from_slice(extra);
+        trailmark(&root.path, &args)
+    };
+    // What a mobile deploy requires, a phone deploy requires.
+    let bare = add("1.0.1", &[]);
+    assert_ne!(bare.code, 0, "{}", bare.stdout);
+    assert!(
+        (bare.stdout.clone() + &bare.stderr).contains("version is required for a mobile deploy"),
+        "{}{}",
+        bare.stdout,
+        bare.stderr
+    );
+    let full = add(
+        "1.0.1",
+        &[
+            "--field",
+            "version=1.0.1",
+            "--field",
+            "version_code=1000001",
+            "--field",
+            "apk_sha256=aa",
+            "--field",
+            "devices=bench",
+        ],
+    );
+    expect(&full, 0, "a phone deploy with a mobile deploy's fields");
+    let check = trailmark(&root.path, &["check"]);
+    expect(&check, 0, "check");
+    assert!(!check.stdout.contains("target 'phone'"), "{}", check.stdout);
+    expect(&trailmark(&root.path, &["index"]), 0, "index");
+    let deploys = std::fs::read_to_string(root.path.join("store/index/deploys.md")).unwrap();
+    assert!(deploys.contains("DEP-1.0.1"), "{deploys}");
+    // The live web deploy stays live: a phone build is another target.
+    let web = std::fs::read_to_string(root.path.join("store/deploys/4.md")).unwrap();
+    assert!(web.contains("status: live"), "{web}");
+}

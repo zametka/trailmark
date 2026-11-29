@@ -1154,7 +1154,7 @@ fn deploy_body(
     let mut body = String::from("# Deploys\n\n");
     let mut shown = 0usize;
     for (i, rec) in items.iter().enumerate() {
-        let target = rec.fm.get_str("target").unwrap_or("");
+        let target = rec.deploy_target();
         if target == "mobile" {
             if mobile >= mobile_cap {
                 continue;

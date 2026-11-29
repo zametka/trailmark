@@ -499,7 +499,12 @@ fn check_shape(store: &Store, rec: &Record) -> Vec<Problem> {
         }
     }
     enum_field(&mut out, rec, "severity", &["high", "medium", "low"]);
-    enum_field(&mut out, rec, "target", &["web", "mobile", "infra"]);
+    enum_field(
+        &mut out,
+        rec,
+        "target",
+        &["web", "mobile", "phone", "infra"],
+    );
     enum_field(
         &mut out,
         rec,
@@ -1283,7 +1288,7 @@ fn check_workflow(store: &Store, rec: &Record) -> Vec<Problem> {
                     }
                 }
             }
-            if rec.fm.get_str("target") == Some("mobile") {
+            if rec.deploy_target() == "mobile" {
                 for key in ["version", "version_code", "apk_sha256", "devices"] {
                     if rec.fm.strings(key).is_empty() && rec.fm.get_str(key).is_none() {
                         out.push(Problem::error(
@@ -1382,12 +1387,12 @@ fn finding_ok(text: &str) -> bool {
 }
 
 fn earlier_deploy(store: &Store, rec: &Record) -> bool {
-    let target = rec.fm.get_str("target").unwrap_or("");
+    let target = rec.deploy_target();
     let date = rec.date();
     store.records.iter().any(|other| {
         other.type_name() == "deploy"
             && other.id_str() != rec.id_str()
-            && other.fm.get_str("target").unwrap_or("") == target
+            && other.deploy_target() == target
             && !other.date().is_empty()
             && other.date() != "unknown"
             && other.date() < date
@@ -2015,7 +2020,7 @@ fn check_live_deploys(store: &Store) -> Vec<Problem> {
     let mut by: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for rec in &store.records {
         if rec.type_name() == "deploy" && rec.status() == "live" {
-            by.entry(rec.fm.get_str("target").unwrap_or("").to_string())
+            by.entry(rec.deploy_target().to_string())
                 .or_default()
                 .push(rec.id_str());
         }

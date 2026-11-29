@@ -32,6 +32,15 @@ impl Record {
         self.fm.get_str("status").unwrap_or("")
     }
 
+    /// A deploy's `target`, with `phone` read as `mobile`: stores written before the name
+    /// `mobile` say `phone`, and both mean the same app on a device.
+    pub fn deploy_target(&self) -> &str {
+        match self.fm.get_str("target").unwrap_or("") {
+            "phone" => "mobile",
+            other => other,
+        }
+    }
+
     pub fn legacy(&self) -> bool {
         self.fm.get_bool("legacy")
     }
