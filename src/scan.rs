@@ -1,3 +1,4 @@
+use crate::id::IdScheme;
 use crate::id::{Id, Resolved};
 use crate::record::{self, is_sentinel, Record};
 use crate::store::Store;
@@ -5,6 +6,7 @@ use crate::util::{self, glob_match};
 use regex::Regex;
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
 #[derive(Clone, Debug)]
 pub struct Hit {
@@ -26,20 +28,20 @@ pub struct Hit {
 /// through `Id::parse`. A fact's key is a hyphenated slug, so that prefix takes hyphens;
 /// every other key stops at the first one.
 pub fn id_regex() -> Regex {
+    // Built once per scheme in force: the same shared scheme is the same pattern.
     thread_local! {
-        static CACHED: RefCell<Option<(String, Regex)>> = const { RefCell::new(None) };
+        static CACHED: RefCell<Option<(Rc<IdScheme>, Regex)>> = const { RefCell::new(None) };
     }
     let scheme = crate::id::scheme();
-    let key = scheme.prefixes().join("\n");
     CACHED.with(|slot| {
         let mut slot = slot.borrow_mut();
         if let Some((cached, re)) = slot.as_ref() {
-            if cached == &key {
+            if Rc::ptr_eq(cached, &scheme) {
                 return re.clone();
             }
         }
         let re = Regex::new(&citation_pattern(&scheme)).expect("id pattern");
-        *slot = Some((key, re.clone()));
+        *slot = Some((scheme, re.clone()));
         re
     })
 }

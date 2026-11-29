@@ -1188,6 +1188,12 @@ pub(crate) fn validate(before: &Store, after: &Store) -> Result<(), Fail> {
             .filter(|p| p.severity == crate::issue::Severity::Error)
             .collect::<Vec<_>>()
     };
+    // The store after the write is checked first: with no error there, nothing is new, and
+    // the whole check of the store before it (the half of every write's time) is skipped.
+    let after_errors = errors(after);
+    if after_errors.is_empty() {
+        return Ok(());
+    }
     let mut known: std::collections::BTreeMap<(String, String, String), usize> =
         std::collections::BTreeMap::new();
     for p in errors(before) {
@@ -1196,7 +1202,7 @@ pub(crate) fn validate(before: &Store, after: &Store) -> Result<(), Fail> {
             .or_default() += 1;
     }
     let mut fresh = Vec::new();
-    for p in errors(after) {
+    for p in after_errors {
         let key = (p.code.to_string(), p.path.clone(), p.message.clone());
         match known.get_mut(&key) {
             Some(n) if *n > 0 => *n -= 1,
@@ -1264,7 +1270,7 @@ fn allocate_id(store: &Store, req: &AddRequest) -> Result<Id, Fail> {
                 format!("{n}")
             };
             Ok(Id {
-                prefix: scheme.rule,
+                prefix: scheme.rule.clone(),
                 key,
             })
         }
@@ -1277,7 +1283,7 @@ fn allocate_id(store: &Store, req: &AddRequest) -> Result<Id, Fail> {
                 canonical(&for_id).ok_or_else(|| Fail::Usage(format!("malformed id {for_id}")))?;
             let n = next_in_block(store, "open", &for_id)?;
             Ok(Id {
-                prefix: scheme.open,
+                prefix: scheme.open.clone(),
                 key: format!("{n:04}"),
             })
         }
@@ -1295,7 +1301,7 @@ fn allocate_id(store: &Store, req: &AddRequest) -> Result<Id, Fail> {
                     )));
                 }
                 return Ok(Id {
-                    prefix: scheme.review,
+                    prefix: scheme.review.clone(),
                     key: loop_id.key,
                 });
             }

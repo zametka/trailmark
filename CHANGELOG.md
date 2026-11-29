@@ -10,6 +10,8 @@
 
 `command = "<name>"` in `trail.toml` says what the project runs the binary by. Help, refusals, the indexes, the bundles, the text written into records (a revive note, a `## Sunset` part) and the hook scripts `adapter install` copies then spell that command; the indexes and bundles start `<!-- <name>:generated` and `<!-- <name>:context`. The version line still says `trailmark`. Without the key, nothing changes.
 
+`check` and every write are faster on a large store. The id scheme is shared instead of copied for each id read, and the citation pattern is built once per scheme: `check` of a store of 4,000 records went from 11 s to under 5 s. A write checks the store before it only when the store after it has an error, which halves the time of `set`, `link` and `tag` on a clean store.
+
 A deploy's `target: phone` is read as `target: mobile`: it needs the same fields, and it takes the mobile place in the deploys index and in the one-live-deploy-per-target check. A store written before the name `mobile` checks clean.
 
 Upgrading from 0.1.3:

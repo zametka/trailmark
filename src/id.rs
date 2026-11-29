@@ -5,6 +5,7 @@
 use regex::Regex;
 use std::cell::RefCell;
 use std::collections::BTreeSet;
+use std::rc::Rc;
 
 /// The longest id of any type: a `FACT-` id, whose key is a slug of up to 40 characters.
 pub const MAX_ID_LEN: usize = 45;
@@ -70,6 +71,26 @@ impl IdScheme {
         out
     }
 
+    /// Whether `p` is one of the prefixes, without building the list.
+    pub fn has_prefix(&self, p: &str) -> bool {
+        [
+            &self.rule,
+            &self.charter,
+            &self.decision,
+            &self.discussion,
+            &self.item,
+            &self.loop_prefix,
+            &self.review,
+            &self.open,
+            &self.deploy,
+            &self.fact,
+            &self.incident,
+        ]
+        .iter()
+        .any(|x| x.as_str() == p)
+            || self.charter_also.iter().any(|x| x == p)
+    }
+
     pub fn prefix_for(&self, type_name: &str) -> Option<&str> {
         Some(match type_name {
             "rule" => &self.rule,
@@ -93,25 +114,27 @@ impl IdScheme {
 }
 
 thread_local! {
-    static SCHEME: RefCell<IdScheme> = RefCell::new(IdScheme::default());
+    static SCHEME: RefCell<Rc<IdScheme>> = RefCell::new(Rc::new(IdScheme::default()));
 }
 
-pub fn scheme() -> IdScheme {
+/// The scheme in force. Shared, not copied: `Id::parse` asks for it on every id it reads, and a
+/// copy of a dozen strings per id made `check` of a store of 4,000 records five times slower.
+pub fn scheme() -> Rc<IdScheme> {
     SCHEME.with(|c| c.borrow().clone())
 }
 
 pub fn set_scheme(s: IdScheme) {
-    SCHEME.with(|c| *c.borrow_mut() = s);
+    SCHEME.with(|c| *c.borrow_mut() = Rc::new(s));
 }
 
 /// Restores the previous scheme when dropped, so a test can opt into another one.
 #[cfg(test)]
-pub struct SchemeGuard(IdScheme);
+pub struct SchemeGuard(Rc<IdScheme>);
 
 #[cfg(test)]
 impl Drop for SchemeGuard {
     fn drop(&mut self) {
-        set_scheme(self.0.clone());
+        SCHEME.with(|c| *c.borrow_mut() = self.0.clone());
     }
 }
 
@@ -165,7 +188,7 @@ impl Id {
         }
         let prefix = pre.to_ascii_uppercase();
         let scheme = scheme();
-        if !scheme.prefixes().iter().any(|p| p == &prefix) {
+        if !scheme.has_prefix(&prefix) {
             return None;
         }
         Some(Id {
