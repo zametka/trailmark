@@ -271,6 +271,9 @@ pub struct Config {
     pub review_step: Option<String>,
     /// `[sunset]`: relevance and archiving. Defaults when the table is absent.
     pub sunset: Sunset,
+    /// `command`: the name the project runs this binary by (`trailmark` when absent), used in
+    /// every command the tool prints or writes.
+    pub command: String,
 }
 
 impl Config {
@@ -331,6 +334,7 @@ const TOP_KEYS: &[&str] = &[
     "alias_pattern",
     "measure",
     "review_step",
+    "command",
     "adapters",
     "check",
     "ids",
@@ -622,6 +626,8 @@ fn from_value(v: &toml::Value) -> Result<Config, String> {
     let ids = ids_from(v.get("ids"))?;
     crate::id::set_scheme(ids.clone());
     let sunset = sunset_from(v.get("sunset"))?;
+    let command = command_from(v)?;
+    crate::util::set_name(&command);
 
     Ok(Config {
         requires,
@@ -645,7 +651,37 @@ fn from_value(v: &toml::Value) -> Result<Config, String> {
         ids,
         review_step,
         sunset,
+        command,
     })
+}
+
+/// `command = "<name>"`: one word a shell runs. Absent, the binary's own name.
+pub fn command_from(v: &toml::Value) -> Result<String, String> {
+    match v.get("command") {
+        None => Ok(crate::util::DEFAULT_NAME.to_string()),
+        Some(x) => match x.as_str() {
+            Some(s)
+                if !s.is_empty()
+                    && s
+                        .chars()
+                        .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') =>
+            {
+                Ok(s.to_string())
+            }
+            _ => Err("trail.toml: command must be one word of letters, digits, - or _ (the name the binary is run by)".into()),
+        },
+    }
+}
+
+/// The `command` a help text is printed with: read from the `trail.toml` the command would
+/// use, without loading it. Help answers without a store, so any failure is the default.
+pub fn peek_command(start: &Path) -> String {
+    let name = find_root(start)
+        .ok()
+        .and_then(|root| std::fs::read_to_string(root.join("trail.toml")).ok())
+        .and_then(|text| toml::from_str::<toml::Value>(&text).ok())
+        .and_then(|v| command_from(&v).ok());
+    name.unwrap_or_else(|| crate::util::DEFAULT_NAME.to_string())
 }
 
 fn ids_from(v: Option<&toml::Value>) -> Result<IdScheme, String> {

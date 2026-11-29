@@ -57,6 +57,7 @@ Every key `trail.toml` accepts (an unknown one is an error, exit 4, with the nea
 | `[reserve]` | `rule`, `open`: how many numbers `add loop` reserves (10 each) |
 | `[[alias_pattern]]` | `match`, `id` or `range`, `context_only`: how old text cites ids |
 | `review_step` | charter id included in a `--review` bundle; follows `superseded_by` |
+| `command` | the name the project runs the binary by (one word; default `trailmark`). Help, messages, the indexes, bundles, the text trailmark writes into records, and the hooks `adapter install` copies say that name. The version line still says `trailmark`. Installing the binary under that name is the project's step (a link or a copy) |
 | `[[measure.task]]` | `name`, `text`, `areas`: the bundles `trailmark measure` sizes |
 | `[check]`, `[adapters.<name>]` | `legacy_context_refs`; `memory_md` |
 | `[sunset]` | relevance and archiving: the window, the points, the live and unfinished statuses, the guards. Every key has a default; `docs/SUNSET.md` lists them |

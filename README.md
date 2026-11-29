@@ -31,6 +31,8 @@ cargo install trailmark --locked
 
 That puts the `trailmark` binary on the cargo bin path. The crates.io name `trail` is already taken by an unrelated crate, and other programs already install a binary named `trail`.
 
+A project that runs it by another name sets `command = "<name>"` in `trail.toml` and installs a link by that name (`ln -s trailmark ~/.cargo/bin/<name>`). Everything trailmark prints or writes then names that command.
+
 The adapters are compiled into the binary. A copied binary still installs them. `TRAIL_ADAPTERS=<dir>` reads a folder instead.
 
 `trailmark` finds `trail.toml` by walking up from the working directory. `--root <dir>` and `TRAIL_ROOT` override that.

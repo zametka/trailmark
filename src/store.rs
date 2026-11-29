@@ -2,6 +2,7 @@ use crate::config::{self, Config};
 use crate::id::{self, apply_caps, widen_number, Id, Resolved};
 use crate::issue::Problem;
 use crate::record::{self, Record};
+use crate::util::TM;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -84,9 +85,10 @@ impl Store {
     /// Load records from `dir`, which may differ from `config.store_dir` during a dry run.
     pub fn load_dir(root: &Path, dir: &Path, config: Config) -> Result<Self, String> {
         crate::id::set_scheme(config.ids.clone());
+        crate::util::set_name(&config.command);
         if !dir.is_dir() {
             return Err(format!(
-                "store not found: {} (create this directory; it may be empty. `trailmark init` writes trail.toml and the store)",
+                "store not found: {} (create this directory; it may be empty. `{TM} init` writes trail.toml and the store)",
                 dir.strip_prefix(root).unwrap_or(dir).display()
             ));
         }

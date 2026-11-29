@@ -8,6 +8,8 @@
 
 `[sunset]` in `trail.toml` sets the window, the points, the candidate, live and unfinished statuses, the fields that name a record's origin, and the guards. Every key has a default. A loop or review running in another worktree is now found by the configured `[ids]` prefixes; before, only `LOOP-` and `REV-` were read.
 
+`command = "<name>"` in `trail.toml` says what the project runs the binary by. Help, refusals, the indexes, the bundles, the text written into records (a revive note, a `## Sunset` part) and the hook scripts `adapter install` copies then spell that command; the indexes and bundles start `<!-- <name>:generated` and `<!-- <name>:context`. The version line still says `trailmark`. Without the key, nothing changes.
+
 A deploy's `target: phone` is read as `target: mobile`: it needs the same fields, and it takes the mobile place in the deploys index and in the one-live-deploy-per-target check. A store written before the name `mobile` checks clean.
 
 Upgrading from 0.1.3:
@@ -15,7 +17,7 @@ Upgrading from 0.1.3:
 - A `trail.toml` without `[sunset]` works as before. Nothing is archived until someone runs `trailmark sunset --apply` or sets `status=archived`.
 - Records written before keep validating. `archived_from` is a new known field, and `archived` a new status.
 - The default guards hold an open item with `owner: author` or `severity: high`, and an item that is `waiting`. Set `guard_fields = []` to drop the field guards, or add `guard_words` in your project's language.
-- An older trailmark refuses `[sunset]` as an unknown key (exit 4), and its `check` reports an archived record as an error (C02). Upgrade every checkout before the first archive lands.
+- An older trailmark refuses `[sunset]` and `command` as unknown keys (exit 4), and its `check` reports an archived record as an error (C02). Upgrade every checkout before the first archive lands.
 
 ## 0.1.3 — 2026-11-06
 

@@ -6,6 +6,7 @@ use crate::id;
 use crate::record::{is_tombstone, Record};
 use crate::scan;
 use crate::store::Store;
+use crate::util::TM;
 use crate::util::{self, tok4};
 use std::borrow::Cow;
 use std::collections::BTreeMap;
@@ -468,7 +469,7 @@ fn folded_note(text: &str) -> Option<String> {
             let first = l.split_whitespace().next().unwrap_or("");
             !first.is_empty()
                 && first.chars().all(|c| c.is_ascii_digit())
-                && (l.contains("(trailmark find") || l.contains("more rules"))
+                && (l.contains(&format!("({TM} find")) || l.contains("more rules"))
         })
         .map(|l| l.to_string())
 }
@@ -497,7 +498,7 @@ fn finish(
     let mut tok = 0usize;
     for _ in 0..8 {
         let header = format!(
-            "<!-- trailmark:generated kind={kind}{attrs} records={records} tok4={tok} budget={budget} — do not edit; run `trailmark index` -->\n"
+            "<!-- {TM}:generated kind={kind}{attrs} records={records} tok4={tok} budget={budget} — do not edit; run `{TM} index` -->\n"
         );
         let full = format!("{header}{body}");
         let n = tok4(&full);
@@ -571,8 +572,8 @@ fn core_markdown(store: &Store, cites: &BTreeMap<String, usize>) -> (String, usi
     body.push_str(
         "Rules, decisions and reports are records with ids. Never read a whole document. Ask:\n",
     );
-    body.push_str("  trailmark context \"<your task>\"   ·   trailmark show <id>   ·   trailmark find <words>   ·   trailmark add rule|open …   ·   trailmark check\n");
-    body.push_str("Cite a rule's id at the line it protects, and in commit messages. Before changing a cited line: trailmark why <file>:<line>.\n\n");
+    body.push_str(&format!("  {TM} context \"<your task>\"   ·   {TM} show <id>   ·   {TM} find <words>   ·   {TM} add rule|open …   ·   {TM} check\n"));
+    body.push_str(&format!("Cite a rule's id at the line it protects, and in commit messages. Before changing a cited line: {TM} why <file>:<line>.\n\n"));
 
     let scheme = id::scheme();
     let pinned_id = format!("{}-1", scheme.charter);
@@ -702,9 +703,9 @@ fn step_line(step: &Record) -> String {
 /// rewritten to ≤ 400 tok4): how to ask for context, and the pinned facts.
 fn start_markdown(store: &Store) -> (String, usize) {
     let mut body = String::from("# Start here\n\n");
-    body.push_str("A rule reaches you at the line it protects. Before you change a line that cites an id, run `trailmark why <file>:<line>`. Before you add a rule, run `trailmark find <words> --type rule`.\n");
-    body.push_str("`trailmark context \"<task>\"` prints a start, and will not find a specific rule from a vague sentence. `trailmark show <id>` prints one record. Never read a whole document, a generated index or the store directory.\n");
-    body.push_str("Record a lesson with `trailmark add rule --for <LOOP-ID>`, and cite the printed id at the line it protects. Run `trailmark check` before you finish.\n");
+    body.push_str(&format!("A rule reaches you at the line it protects. Before you change a line that cites an id, run `{TM} why <file>:<line>`. Before you add a rule, run `{TM} find <words> --type rule`.\n"));
+    body.push_str(&format!("`{TM} context \"<task>\"` prints a start, and will not find a specific rule from a vague sentence. `{TM} show <id>` prints one record. Never read a whole document, a generated index or the store directory.\n"));
+    body.push_str(&format!("Record a lesson with `{TM} add rule --for <LOOP-ID>`, and cite the printed id at the line it protects. Run `{TM} check` before you finish.\n"));
     let mut pinned: Vec<&Record> = store
         .records
         .iter()
@@ -779,7 +780,7 @@ fn now_line(store: &Store) -> String {
         })
         .count();
     let owed_word = if owed == 1 { "open item" } else { "open items" };
-    format!("Production {prod}. Running: {running}. Queued first: {queued}. Owed by the author: {owed} {owed_word} (trailmark find --type open --status open).")
+    format!("Production {prod}. Running: {running}. Queued first: {queued}. Owed by the author: {owed} {owed_word} ({TM} find --type open --status open).")
 }
 
 /// What is running in this store: loops and reviews by id, then the items whose status is
@@ -803,7 +804,7 @@ pub fn running_list(store: &Store) -> String {
     let items = ids("item");
     if items.len() > ITEMS_NAMED {
         parts.push(format!(
-            "{} items marked running (trailmark find --type item --status running)",
+            "{} items marked running ({TM} find --type item --status running)",
             items.len()
         ));
     } else {
@@ -921,7 +922,9 @@ fn archived_line(n: usize) -> String {
     if n == 0 {
         String::new()
     } else {
-        format!("{n} archived open items, out of this list (trailmark find --type open --status archived)\n")
+        format!(
+            "{n} archived open items, out of this list ({TM} find --type open --status archived)\n"
+        )
     }
 }
 
@@ -965,7 +968,7 @@ fn open_body(listed: &[&Record], folded: &[&Record]) -> String {
         }
         for (area, n) in by_area {
             body.push_str(&format!(
-                "{n} low open items in {area} (trailmark find --type open --area {area})\n"
+                "{n} low open items in {area} ({TM} find --type open --area {area})\n"
             ));
         }
     }
@@ -1036,7 +1039,7 @@ fn decision_body(items: &[&Record], dropped: &[&Record]) -> String {
     }
     for (scope, n) in by {
         body.push_str(&format!(
-            "{n} older {scope} decisions (trailmark find --type decision)\n"
+            "{n} older {scope} decisions ({TM} find --type decision)\n"
         ));
     }
     body
@@ -1077,9 +1080,7 @@ fn loop_body(items: &[&Record], rest: usize) -> String {
         ));
     }
     if rest > 0 {
-        body.push_str(&format!(
-            "{rest} older loops (trailmark find --type loop)\n"
-        ));
+        body.push_str(&format!("{rest} older loops ({TM} find --type loop)\n"));
     }
     body
 }
@@ -1183,9 +1184,7 @@ fn deploy_body(
     }
     let rest = items.len().saturating_sub(shown);
     if rest > 0 {
-        body.push_str(&format!(
-            "{rest} older deploys (trailmark find --type deploy)\n"
-        ));
+        body.push_str(&format!("{rest} older deploys ({TM} find --type deploy)\n"));
     }
     body
 }
@@ -1233,7 +1232,7 @@ fn area_text(area: &str, shown: &[&Record], rest: usize) -> String {
     }
     if rest > 0 {
         body.push_str(&format!(
-            "{rest} more rules (trailmark find --type rule --area {area})\n"
+            "{rest} more rules ({TM} find --type rule --area {area})\n"
         ));
     }
     body
@@ -1308,7 +1307,7 @@ fn item_section(store: &Store, status: &str, fold_done: bool) -> String {
     let mut body = format!("## {}\n\n", status_heading(status));
     if fold_done {
         body.push_str(&format!(
-            "{} {status} items (trailmark find --type item --status {status})\n\n",
+            "{} {status} items ({TM} find --type item --status {status})\n\n",
             items.len()
         ));
         return body;

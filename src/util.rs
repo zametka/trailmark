@@ -1,4 +1,44 @@
+use std::cell::RefCell;
 use std::time::{SystemTime, UNIX_EPOCH};
+
+thread_local! {
+    static NAME: RefCell<String> = RefCell::new(DEFAULT_NAME.to_string());
+}
+
+/// The binary's own name, and the name printed when `trail.toml` says nothing.
+pub const DEFAULT_NAME: &str = "trailmark";
+
+/// The command the project's docs and hooks run: `command` in `trail.toml`, or `trailmark`.
+/// Every command a message, an index, a bundle or a written record tells the reader to run is
+/// spelled with it, so a project that installs the binary under another name reads one name.
+pub fn name() -> String {
+    NAME.with(|n| n.borrow().clone())
+}
+
+pub fn set_name(name: &str) {
+    NAME.with(|n| *n.borrow_mut() = name.to_string());
+}
+
+/// `{TM}` in a format string prints [`name`].
+pub struct Name;
+
+impl std::fmt::Display for Name {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        NAME.with(|n| f.write_str(&n.borrow()))
+    }
+}
+
+pub const TM: Name = Name;
+
+/// Help text, written with the default name, in the project's: only for text this binary
+/// wrote whole, never for a record's words.
+pub fn named(text: &str) -> String {
+    let name = name();
+    if name == DEFAULT_NAME {
+        return text.to_string();
+    }
+    text.replace(DEFAULT_NAME, &name)
+}
 
 /// tok4 = ceil(Unicode scalar count / 4). The same unit for every budget.
 pub fn tok4(s: &str) -> usize {
@@ -221,7 +261,7 @@ impl Lock {
                     }
                     if std::time::Instant::now() >= deadline {
                         return Err(format!(
-                            "{} is held by another trailmark command; wait for it, or remove the file if none is running",
+                            "{} is held by another {TM} command; wait for it, or remove the file if none is running",
                             path.display()
                         ));
                     }

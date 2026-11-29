@@ -11,6 +11,7 @@ use crate::mutate::{self, AddRequest};
 use crate::record::{self, is_tombstone, Record};
 use crate::search::{self, bm25};
 use crate::store::Store;
+use crate::util::TM;
 use crate::util::{self, tok4};
 use crate::Outcome;
 use regex::Regex;
@@ -25,6 +26,25 @@ struct Cmd {
 }
 
 const COMMANDS: &str = "init, show, find, context, terms, add, close, set, link, tag, retire, figure, reserve, relevance, sunset, index, check, why, measure, adapter";
+
+fn is_version(args: &[String]) -> bool {
+    args.iter().any(|a| a == "--version" || a == "-V")
+        || args.first().map(|s| s.as_str()) == Some("version")
+}
+
+/// Where help looks for the `trail.toml` that may name the command: `--root`, `TRAIL_ROOT`,
+/// or the working directory.
+fn help_start(args: &[String]) -> PathBuf {
+    if let Some(at) = args.iter().position(|a| a == "--root") {
+        if let Some(path) = args.get(at + 1) {
+            return PathBuf::from(path);
+        }
+    }
+    if let Ok(path) = std::env::var("TRAIL_ROOT") {
+        return PathBuf::from(path);
+    }
+    std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."))
+}
 
 /// `help`, `--help` and `--version` answer without a `trail.toml`: a reader who has not set
 /// one up yet is the reader who asks (a cold-read test hit exit 4 on `trailmark --help`).
@@ -202,7 +222,13 @@ fn with_prefix(prefix: &str, id: &str) -> String {
 }
 
 pub fn dispatch(args: &[String], stdin: &str) -> Outcome {
-    if let Some(out) = help_without_store(args) {
+    if let Some(mut out) = help_without_store(args) {
+        // The version line names the software; every other line of help names the command.
+        if !is_version(args) {
+            util::set_name(&config::peek_command(&help_start(args)));
+            out.stdout = util::named(&out.stdout);
+            out.stderr = util::named(&out.stderr);
+        }
         return out;
     }
     let (root, cmd) = match split(args) {
@@ -216,9 +242,11 @@ pub fn dispatch(args: &[String], stdin: &str) -> Outcome {
         }
         Err(e) => return usage(e),
     };
+    // Before anything prints: a refusal of a flag names the command too.
+    util::set_name(&config::peek_command(&root));
     let name = cmd.positionals.first().map(|s| s.as_str()).unwrap_or("");
     if name.is_empty() || name == "help" || cmd.bools.contains("help") {
-        return usage(format!("trailmark <command>. Commands: {COMMANDS}"));
+        return usage(format!("{TM} <command>. Commands: {COMMANDS}"));
     }
     let rest = Cmd {
         positionals: cmd.positionals[1..].to_vec(),
@@ -637,7 +665,7 @@ fn show(root: &Path, cmd: &Cmd) -> Outcome {
         stdout = cut_at(
             &stdout,
             budget,
-            &format!("trailmark show {}", cmd.positionals.join(" ")),
+            &format!("{TM} show {}", cmd.positionals.join(" ")),
         );
     }
     if cmd.format() == "json" {
@@ -1201,7 +1229,7 @@ fn sunset_cmd(root: &Path, cmd: &Cmd) -> Outcome {
         format!(
             "warning: no git signals: {why}. Commits that name a record, and commits that \
              changed its file, are not counted, so more records look clear than they would with \
-             git. To count them, run trailmark where trail.toml is at the top of a git work \
+             git. To count them, run {TM} where trail.toml is at the top of a git work \
              tree; to archive without them, pass --without-git.\n"
         )
     });
@@ -1228,7 +1256,7 @@ fn sunset_cmd(root: &Path, cmd: &Cmd) -> Outcome {
     });
     let s = &store.config.sunset;
     let mut stdout = format!(
-        "trailmark sunset{} — window {} days ({} to {}), keeps at score {}{}\n",
+        "{TM} sunset{} — window {} days ({} to {}), keeps at score {}{}\n",
         if apply {
             " --apply"
         } else {
@@ -1589,7 +1617,7 @@ fn why(root: &Path, cmd: &Cmd) -> Outcome {
     if Id::parse(&target).is_some() && !store.root.join(&target).exists() {
         // An id is not a path: `trailmark why RULE-1` answered "cannot read RULE-1".
         return usage(format!(
-            "why takes a path (`src/app.js:10-20`) or a commit and names the records cited there; for {target} itself use `trailmark show {target} --links`"
+            "why takes a path (`src/app.js:10-20`) or a commit and names the records cited there; for {target} itself use `{TM} show {target} --links`"
         ));
     }
     why_path(&store, &target)
@@ -1672,7 +1700,7 @@ fn nothing_cited(path: &str, elsewhere: &[String]) -> String {
         n => format!(" and {n} more"),
     };
     let shown = elsewhere[..elsewhere.len().min(SHOWN)].join(", ");
-    format!("nothing is cited on that line. {path} cites {shown}{more}: trailmark why {path}\n")
+    format!("nothing is cited on that line. {path} cites {shown}{more}: {TM} why {path}\n")
 }
 
 fn why_commit(root: &Path, store: &Store, hash: &str) -> Outcome {

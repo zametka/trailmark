@@ -3,6 +3,7 @@
 
 use crate::config::{self, Config};
 use crate::util;
+use crate::util::TM;
 use std::path::{Path, PathBuf};
 
 mod embedded {
@@ -88,7 +89,12 @@ pub fn install(root: &Path, name: &str, dry_run: bool, force: bool) -> Outcome {
     let mut writes: Vec<(PathBuf, Vec<u8>)> = Vec::new();
     for (from, to) in &plan.copies {
         let bytes = match source.read(from) {
-            Ok(b) => b,
+            // A hook runs the command, and the skill tells an agent to: both in the project's
+            // name for it (`command` in trail.toml).
+            Ok(b) => match String::from_utf8(b) {
+                Ok(text) => util::named(&text).into_bytes(),
+                Err(e) => e.into_bytes(),
+            },
             Err(e) => return fail(4, format!("{}: {e}", source.describe(from))),
         };
         stdout.push_str(&format!("  {to}\n"));
@@ -184,7 +190,7 @@ fn install_memory(root: &Path, config: Option<&Config>, table: &str) -> Result<S
     let target = config::expand_home(target);
     let start = config.store_dir(root).join("index/start.md");
     let bytes = std::fs::read(&start)
-        .map_err(|_| format!("{} is missing; run trailmark index first", start.display()))?;
+        .map_err(|_| format!("{} is missing; run {TM} index first", start.display()))?;
     if target.is_file() {
         let stem = target
             .file_stem()

@@ -12,6 +12,7 @@ use crate::issue::{thousands, Problem, Severity};
 use crate::record::{self, is_sentinel, is_tombstone, Record, KNOWN_KEYS};
 use crate::scan::{self, Hit};
 use crate::store::{self, Store};
+use crate::util::TM;
 use crate::util::{self, tok4};
 use regex::Regex;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
@@ -1802,7 +1803,7 @@ fn check_fresh(store: &Store, planned: &[indexgen::Planned]) -> Vec<Problem> {
                 "",
                 0,
                 format!(
-                    "{} is stale (it differs from what trailmark index writes) — run trailmark index",
+                    "{} is stale (it differs from what {TM} index writes) — run {TM} index",
                     file.rel
                 ),
             )),
@@ -1810,7 +1811,7 @@ fn check_fresh(store: &Store, planned: &[indexgen::Planned]) -> Vec<Problem> {
                 "C08",
                 "",
                 0,
-                format!("{} is stale (missing) — run trailmark index", file.rel),
+                format!("{} is stale (missing) — run {TM} index", file.rel),
             )),
         }
     }
@@ -1828,7 +1829,7 @@ fn check_fresh(store: &Store, planned: &[indexgen::Planned]) -> Vec<Problem> {
                         "C08",
                         "",
                         0,
-                        format!("{rel} is stale (not produced by trailmark index) — run trailmark index"),
+                        format!("{rel} is stale (not produced by {TM} index) — run {TM} index"),
                     ));
                 }
             }

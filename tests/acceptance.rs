@@ -6008,3 +6008,81 @@ fn a_phone_deploy_is_a_mobile_deploy() {
     let web = std::fs::read_to_string(root.path.join("store/deploys/4.md")).unwrap();
     assert!(web.contains("status: live"), "{web}");
 }
+
+/// A project that runs the binary by another name (`command` in trail.toml) reads that name in
+/// every command the tool prints or writes: help, refusals, the indexes, a bundle, the hooks.
+/// The version line still names the software.
+#[test]
+fn the_command_a_project_runs_is_the_name_it_reads() {
+    let root = fixture();
+    replace(
+        &root.path.join("trail.toml"),
+        "name = \"Fixture\"\n",
+        "name = \"Fixture\"\ncommand = \"kit\"\n",
+    );
+    expect(&trailmark(&root.path, &["index"]), 0, "index");
+    let index = root.path.join("store/index");
+    let start = std::fs::read_to_string(index.join("start.md")).unwrap();
+    assert!(start.contains("`kit context"), "{start}");
+    assert!(!start.contains("trailmark"), "{start}");
+    let core = std::fs::read_to_string(index.join("core.md")).unwrap();
+    assert!(core.starts_with("<!-- kit:generated"), "{core}");
+    assert!(core.contains("kit find <words>"), "{core}");
+    expect(
+        &trailmark(&root.path, &["check"]),
+        0,
+        "check reads the same bytes",
+    );
+    // Help comes before the store is read, so `--root` follows the topic here.
+    let at_root = |args: &[&str]| {
+        let mut v: Vec<String> = args.iter().map(|s| s.to_string()).collect();
+        v.extend(["--root".to_string(), root.path.display().to_string()]);
+        trailmark::run(&v, "")
+    };
+    let help = at_root(&["help", "set"]);
+    assert!(help.stdout.starts_with("kit set "), "{}", help.stdout);
+    assert!(!help.stdout.contains("trailmark"), "{}", help.stdout);
+    let add_help = at_root(&["add", "rule", "--help"]);
+    assert!(
+        add_help.stdout.contains("kit add rule"),
+        "{}",
+        add_help.stdout
+    );
+    let version = at_root(&["--version"]);
+    assert!(
+        version.stdout.starts_with("trailmark "),
+        "{}",
+        version.stdout
+    );
+    let bundle = trailmark(&root.path, &["context", "layout translation"]);
+    expect(&bundle, 0, "context");
+    assert!(
+        bundle.stdout.starts_with("<!-- kit:context"),
+        "{}",
+        bundle.stdout
+    );
+    assert!(!bundle.stdout.contains("trailmark"), "{}", bundle.stdout);
+    let refused = trailmark(
+        &root.path,
+        &["set", "LOOP-BK1", "status=done", "--why", "x"],
+    );
+    assert!(refused.stderr.contains("kit close"), "{}", refused.stderr);
+    let install = trailmark(&root.path, &["adapter", "install", "claude-code"]);
+    expect(&install, 0, "adapter install");
+    let hook =
+        std::fs::read_to_string(root.path.join(".claude/hooks/trail-session-start.sh")).unwrap();
+    assert!(hook.contains("exec kit context --core"), "{hook}");
+    // One word a shell runs, or the config is refused.
+    replace(
+        &root.path.join("trail.toml"),
+        "command = \"kit\"",
+        "command = \"kit --root x\"",
+    );
+    let bad = trailmark(&root.path, &["check"]);
+    expect(&bad, 4, "a command with a space");
+    assert!(
+        bad.stderr.contains("command must be one word"),
+        "{}",
+        bad.stderr
+    );
+}

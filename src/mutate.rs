@@ -6,6 +6,7 @@ use crate::id::{self, Id};
 use crate::record::Record;
 use crate::store::{Reservation, Store};
 use crate::util;
+use crate::util::TM;
 use std::path::Path;
 
 pub struct Written {
@@ -140,7 +141,7 @@ pub fn add(store: &Store, req: &AddRequest) -> Result<(Store, Written), Fail> {
             Some(free) => format!("{holder}; the next free key is {free}"),
             None if id.prefix == "REV" => {
                 format!(
-                    "{holder}; a loop has one review: `trailmark show {}`",
+                    "{holder}; a loop has one review: `{TM} show {}`",
                     id.canonical()
                 )
             }
@@ -429,7 +430,7 @@ pub fn link(
     if !remove {
         // A link from or to an archived record brings it back.
         let today = util::today_utc();
-        let why = format!("trailmark link {from_id} {to_id} --rel {rel}");
+        let why = format!("{TM} link {from_id} {to_id} --rel {rel}");
         for id in [&from_id, &to_id] {
             let order = crate::sunset::next_order(&next);
             let by = (id == &to_id).then_some(from_id.as_str());
@@ -559,12 +560,12 @@ pub fn set(
         "item" | "open" => {}
         "loop" | "review" => {
             return Err(Fail::Usage(format!(
-                "{id} is a {type_name}: it is closed by trailmark close, not set"
+                "{id} is a {type_name}: it is closed by {TM} close, not set"
             )))
         }
         _ => {
             return Err(Fail::Usage(format!(
-                "{id} is a {type_name}: it leaves by trailmark retire {id} --why \"…\", or trailmark link <new> {id} --rel supersedes"
+                "{id} is a {type_name}: it leaves by {TM} retire {id} --why \"…\", or {TM} link <new> {id} --rel supersedes"
             )))
         }
     }
@@ -847,7 +848,7 @@ fn split_rest(
     let held: Vec<String> = crate::sunset::title_guards(&next.config.sunset, &title);
     if held.is_empty() {
         let part = format!(
-            "{today}, by {}: split from {id} when its agreed part was done ({why}); this part was not, and is archived for later.\n\nArchived, not deleted: a new record that links to it, or `trailmark set` on it, brings it back as parked.\n",
+            "{today}, by {}: split from {id} when its agreed part was done ({why}); this part was not, and is archived for later.\n\nArchived, not deleted: a new record that links to it, or `{TM} set` on it, brings it back as parked.\n",
             by.unwrap_or("hand")
         );
         crate::sunset::archive(
@@ -1445,10 +1446,10 @@ fn reserve_hint(store: &Store, kind: &str, for_id: &str) -> String {
         // The usual cause on a first day: the loop was never written (a cold reader).
         let key = for_id.strip_prefix("LOOP-").unwrap_or(for_id);
         return format!(
-            "{for_id} does not exist; write it first: `trailmark add loop {key} --title \"…\" --item none --platform docs`"
+            "{for_id} does not exist; write it first: `{TM} add loop {key} --title \"…\" --item none --platform docs`"
         );
     }
-    format!("run `trailmark reserve {kind} {n} --for {for_id}`")
+    format!("run `{TM} reserve {kind} {n} --for {for_id}`")
 }
 
 fn used_numbers(store: &Store, kind: &str) -> std::collections::BTreeSet<u32> {

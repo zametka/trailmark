@@ -34,6 +34,7 @@ use crate::record::{self, Record};
 use crate::scan;
 use crate::store::Store;
 use crate::util;
+use crate::util::TM;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Days since 1970-01-01 for a `YYYY-MM-DD` date.
@@ -720,7 +721,7 @@ pub fn assess(store: &Store, sig: &Signals, rec: &Record) -> Assessment {
             _ => "keep",
         };
         format!(
-            "already archived; a new link or a `trailmark set` brings it back (back as {as_status} it would be {back}: {reason})"
+            "already archived; a new link or a `{TM} set` brings it back (back as {as_status} it would be {back}: {reason})"
         )
     } else if a.verdict == Verdict::NotCandidate {
         format!(
@@ -1015,7 +1016,7 @@ pub fn evidence(store: &Store, sig: &Signals, a: &Assessment, why: &str, by: &st
         }
     ));
     out.push_str(
-        "\nArchived, not deleted: a new record that links to it, or `trailmark set` on it, brings it back to its earlier status.\n",
+        &format!("\nArchived, not deleted: a new record that links to it, or `{TM} set` on it, brings it back to its earlier status.\n"),
     );
     out
 }
@@ -1181,7 +1182,7 @@ pub fn check_cited_after_archive(store: &Store) -> Vec<Problem> {
                     rec.rel.clone(),
                     0,
                     format!(
-                        "cites {id}, archived {archived_on}; written after the archive, it did not bring it back (a merge or a hand edit): trailmark set {id} --why \"<why>\" brings it back, or leave it archived if the mention needs nothing"
+                        "cites {id}, archived {archived_on}; written after the archive, it did not bring it back (a merge or a hand edit): {TM} set {id} --why \"<why>\" brings it back, or leave it archived if the mention needs nothing"
                     ),
                 ));
             }

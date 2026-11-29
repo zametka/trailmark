@@ -5,6 +5,7 @@ use crate::indexgen::{self, Over};
 use crate::record::{self, is_tombstone, Record};
 use crate::search::{self, bm25};
 use crate::store::Store;
+use crate::util::TM;
 use crate::util::{self, tok4};
 use std::collections::BTreeSet;
 
@@ -254,7 +255,7 @@ pub fn build(store: &Store, req: &Request) -> Result<Bundle, Fail> {
             }
         }
         text.push_str(
-            "Ask again with the words the rule would use (a file, a screen, the failure), or `trailmark find <word>`.\n",
+            &format!("Ask again with the words the rule would use (a file, a screen, the failure), or `{TM} find <word>`.\n"),
         );
         full.push(chunk("did-you-mean", text));
         lines.clear();
@@ -372,7 +373,9 @@ pub fn build(store: &Store, req: &Request) -> Result<Bundle, Fail> {
     if req.explain {
         // After the measured bundle, so the budget line stays true; a person debugging the
         // ranking reads it, an agent does not need it.
-        body.push_str("\n<!-- trailmark:explain — not counted in tok4 -->\n## Why these rules\n");
+        body.push_str(&format!(
+            "\n<!-- {TM}:explain — not counted in tok4 -->\n## Why these rules\n"
+        ));
         if req.areas.is_empty()
             && req.loop_id.is_none()
             && req.review_id.is_none()
@@ -470,22 +473,22 @@ fn not_included(store: &Store, kept: &[Vec<Chunk>], facts_all: usize) -> String 
     let mut parts = Vec::new();
     if rules > 0 {
         parts.push(format!(
-            "{rules} other active rules (trailmark find <words> --type rule)"
+            "{rules} other active rules ({TM} find <words> --type rule)"
         ));
     }
     if opens > 0 {
         parts.push(format!(
-            "{opens} other open items (trailmark find <words> --type open)"
+            "{opens} other open items ({TM} find <words> --type open)"
         ));
     }
     if decisions > 0 {
         parts.push(format!(
-            "{decisions} other decisions (trailmark find <words> --type decision)"
+            "{decisions} other decisions ({TM} find <words> --type decision)"
         ));
     }
     if facts > 0 {
         parts.push(format!(
-            "{facts} other facts (trailmark find <words> --type fact)"
+            "{facts} other facts ({TM} find <words> --type fact)"
         ));
     }
     if parts.is_empty() {
@@ -563,7 +566,7 @@ fn must<'a>(store: &'a Store, id: &str) -> Result<&'a Record, Fail> {
         // A review's bundle is asked for before its record exists;
         // say the command, not only the miss.
         let hint = match canon.strip_prefix("REV-") {
-            Some(key) => format!(" — start it with `trailmark add review --for {key}`"),
+            Some(key) => format!(" — start it with `{TM} add review --for {key}`"),
             None => String::new(),
         };
         Fail::Missing(format!("unknown id {canon}{hint}"))
@@ -905,7 +908,7 @@ fn earlier_work(store: &Store, query: &str, own: &[String]) -> Vec<Chunk> {
             chunk(
                 rec.id_str(),
                 format!(
-                    "Earlier work: {}  {} ({why}; `trailmark show {}{part}`)\n",
+                    "Earlier work: {}  {} ({why}; `{TM} show {}{part}`)\n",
                     rec.id_str(),
                     one(rec.title()),
                     rec.id_str()
@@ -932,7 +935,7 @@ fn target_block(store: &Store, rec: &Record, task_given: bool) -> String {
                 let key = rec.id_str().trim_start_matches("LOOP-").to_string();
                 text.truncate(text.trim_end().len());
                 text.push_str(&format!(
-                    "\n\nThe brief is not written yet, so the rules below were ranked on the title{}. Ask on the task's own words: `trailmark context --loop {key} \"<the brief in your words>\"` (or add the loop with `--part brief=<file>`).\n",
+                    "\n\nThe brief is not written yet, so the rules below were ranked on the title{}. Ask on the task's own words: `{TM} context --loop {key} \"<the brief in your words>\"` (or add the loop with `--part brief=<file>`).\n",
                     if rec.fm.get_str("item").map(|i| store.get(i).is_some()).unwrap_or(false) { " and its item" } else { " alone" }
                 ));
             }
@@ -1880,10 +1883,7 @@ fn cut_chunk(chunk: &Chunk, cap: usize) -> Chunk {
     if tok4(&chunk.text) <= cap {
         return copy;
     }
-    let note = format!(
-        "… (cut to fit; `trailmark show {}` has the rest)\n",
-        chunk.id
-    );
+    let note = format!("… (cut to fit; `{TM} show {}` has the rest)\n", chunk.id);
     let room = cap.saturating_sub(tok4(&note)) * 4;
     let mut text = String::new();
     for line in chunk.text.split_inclusive('\n') {
@@ -1947,13 +1947,13 @@ fn take_until(chunks: &[Chunk], room: usize) -> (Vec<Chunk>, usize) {
 
 fn assemble(label: &str, core: &str, kept: &[Vec<Chunk>], tail: &str) -> String {
     let heads = [
-        "## Your target\n\n",
-        "## Open in its areas\n\n",
-        "## How to run\n\n",
-        "## Gates and traps\n\n",
-        "## Rules — full text\n\n",
-        "## Related — one hop from the best matches (trailmark show <id>)\n\n",
-        "## Rules — one line each (trailmark show <id>)\n\n",
+        "## Your target\n\n".to_string(),
+        "## Open in its areas\n\n".to_string(),
+        "## How to run\n\n".to_string(),
+        "## Gates and traps\n\n".to_string(),
+        "## Rules — full text\n\n".to_string(),
+        format!("## Related — one hop from the best matches ({TM} show <id>)\n\n"),
+        format!("## Rules — one line each ({TM} show <id>)\n\n"),
     ];
     // The core carries a header comment; keep its markdown from the first heading.
     let core_md = core.find("# ").map(|pos| &core[pos..]).unwrap_or(core);
@@ -1986,8 +1986,7 @@ fn finish_bundle(label: &str, body: &str, budget: usize) -> String {
     let mut tok = 0usize;
     let mut full = String::new();
     for _ in 0..8 {
-        let header =
-            format!("<!-- trailmark:context target={label} budget={budget} tok4={tok} -->\n");
+        let header = format!("<!-- {TM}:context target={label} budget={budget} tok4={tok} -->\n");
         full = format!("{header}{body}");
         let n = tok4(&full);
         if n == tok {

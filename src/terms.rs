@@ -17,6 +17,7 @@
 
 use crate::store::Store;
 use crate::util::tok4;
+use crate::util::TM;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
@@ -170,7 +171,7 @@ pub fn target_line(r: &Resolved) -> Option<String> {
             text.push_str("; ");
         }
         text.push_str(&format!(
-            "not in the index: {} (`trailmark terms` lists the terms)",
+            "not in the index: {} (`{TM} terms` lists the terms)",
             r.unknown.join(", ")
         ));
     }
@@ -269,18 +270,18 @@ pub fn render(store: &Store, terms: &[Term], budget: usize, all: bool, filter: &
     let head = |n: usize, cut: bool| -> String {
         format!(
             "# Terms — the project's words, and what you may call them instead ({n} terms)\n\
-             Rewrite your task in these terms, then: trailmark context --terms '<term>, <term>' \"<task>\"\n\
+             Rewrite your task in these terms, then: {TM} context --terms '<term>, <term>' \"<task>\"\n\
              A name or a phrase after it may be given; ids after → are the records a term leads to.{}\n",
             if cut {
-                " Cut to fit: `trailmark terms --all` prints every phrase and id, `trailmark terms <word>` one subject."
+                format!(" Cut to fit: `{TM} terms --all` prints every phrase and id, `{TM} terms <word>` one subject.")
             } else {
-                ""
+                String::new()
             }
         )
     };
     let wrap = |head: String, body: String| -> String {
         let inner = format!("{head}{body}");
-        format!("<!-- trailmark:terms tok4={} -->\n{inner}", tok4(&inner))
+        format!("<!-- {TM}:terms tok4={} -->\n{inner}", tok4(&inner))
     };
     let full = wrap(head(live.len(), false), draw(usize::MAX, usize::MAX));
     if all || tok4(&full) <= budget {

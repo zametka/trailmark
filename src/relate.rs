@@ -10,6 +10,7 @@ use crate::id::Id;
 use crate::record::{self, is_tombstone, Record};
 use crate::search;
 use crate::store::Store;
+use crate::util::TM;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 pub const NARROW_CAP: usize = 5;
@@ -414,10 +415,10 @@ pub fn suggestions(store: &Store, rec: &Record) -> Vec<String> {
             .map(|r| format!("  {}  {}", r.id_str(), r.title())),
     );
     out.push(format!(
-        "If it repeats {them}: cite {them} at the line, then trailmark retire {me} --why \"repeats {them}\"."
+        "If it repeats {them}: cite {them} at the line, then {TM} retire {me} --why \"repeats {them}\"."
     ));
     out.push(format!(
-        "If it rewrites part of it: trailmark link {me} {them} --rel narrows. If both are accepted and they disagree: trailmark link {me} {them} --rel either."
+        "If it rewrites part of it: {TM} link {me} {them} --rel narrows. If both are accepted and they disagree: {TM} link {me} {them} --rel either."
     ));
     out
 }
