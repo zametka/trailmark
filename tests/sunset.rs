@@ -433,6 +433,35 @@ fn a_new_link_a_new_record_or_a_set_brings_it_back() {
         ],
     );
     expect(&out, 0, "add");
+    // A mention in the text is a mention: it stays archived, and the write says how back.
+    assert!(!out.stderr.contains("revived"), "{}", out.stderr);
+    assert!(
+        out.stderr
+            .contains("DSC-0002 names ITEM-A1 (archived) in its text")
+            && out.stderr.contains("trailmark link DSC-0002 ITEM-A1"),
+        "{}",
+        out.stderr
+    );
+    assert!(read(&root.path, "store/items/A1.md").contains("status: archived"));
+    // A new record whose own field names it.
+    let out = trailmark(
+        &root.path,
+        &[
+            "add",
+            "discussion",
+            "--title",
+            "A1 again, linked",
+            "--areas",
+            "app",
+            "--field",
+            "from=author",
+            "--field",
+            "links=ITEM-A1",
+            "--body",
+            &note,
+        ],
+    );
+    expect(&out, 0, "add with a link field");
     assert!(
         out.stderr.contains("revived ITEM-A1 (archived → queued)"),
         "{}",
@@ -444,7 +473,7 @@ fn a_new_link_a_new_record_or_a_set_brings_it_back() {
         "{a1}"
     );
     assert!(
-        a1.contains("archived → queued: revived: DSC-0002 links to it"),
+        a1.contains("archived → queued: revived: DSC-0003 links to it"),
         "{a1}"
     );
     assert!(a1.contains("## Sunset"), "the evidence stays: {a1}");
@@ -910,7 +939,7 @@ fn the_archive_and_the_run_that_made_it_are_not_signals() {
     write(
         &root.path,
         "store/discussions/0002.md",
-        "---\nid: DSC-0002\ntype: discussion\ntitle: The follow-up again\ndate: 2999-01-01\nstatus: open\nfrom: author\nareas: [app]\n---\nOPEN-0001 matters after all.\n",
+        "---\nid: DSC-0002\ntype: discussion\ntitle: The follow-up again\ndate: 2999-01-01\nstatus: open\nfrom: author\nareas: [app]\nlinks: [OPEN-0001]\n---\nOPEN-0001 matters after all.\n",
     );
     let out = trailmark(&root.path, &["check"]);
     expect(&out, 0, "check warns, no error");
@@ -996,7 +1025,7 @@ fn without_a_sunset_table_the_defaults_hold() {
 #[test]
 fn a_revived_record_returns_to_its_exact_status() {
     let root = fixture();
-    // Waiting, with what it waits on: archived by hand, then named by a loop's close.
+    // Waiting, with what it waits on: archived by hand, named in a loop's close, then linked.
     let out = trailmark(
         &root.path,
         &[
@@ -1030,6 +1059,19 @@ fn a_revived_record_returns_to_its_exact_status() {
         ],
     );
     expect(&out, 0, "close");
+    assert!(!out.stderr.contains("revived"), "{}", out.stderr);
+    assert!(
+        out.stderr
+            .contains("LOOP-B1 names ITEM-D1 (archived) in its text"),
+        "{}",
+        out.stderr
+    );
+    assert!(read(&root.path, "store/items/D1.md").contains("status: archived"));
+    let out = trailmark(
+        &root.path,
+        &["link", "LOOP-B1", "ITEM-D1", "--rel", "links"],
+    );
+    expect(&out, 0, "link");
     assert!(
         out.stderr.contains("revived ITEM-D1 (archived → waiting)"),
         "{}",
@@ -1453,7 +1495,7 @@ fn citing_an_archived_record_is_c25_and_not_c15() {
     write(
         r,
         "store/discussions/0002.md",
-        "---\nid: DSC-0002\ntype: discussion\ntitle: The follow-up again\ndate: 2999-01-01\nstatus: open\nfrom: author\nareas: [app]\n---\nOPEN-0001 matters after all.\n",
+        "---\nid: DSC-0002\ntype: discussion\ntitle: The follow-up again\ndate: 2999-01-01\nstatus: open\nfrom: author\nareas: [app]\nlinks: [OPEN-0001]\n---\nOPEN-0001 matters after all.\n",
     );
     let out = trailmark(r, &["check"]);
     expect(&out, 0, "a warning, not an error");
@@ -1482,4 +1524,64 @@ fn citing_an_archived_record_is_c25_and_not_c15() {
         "{}",
         out.stdout
     );
+}
+
+/// A report that lists what was archived, or a finding that names an archived record, tells a
+/// story about it: its text neither brings the record back nor draws C25. Its fields do, and
+/// so does a link or a set. The mention still counts as a signal for relevance.
+#[test]
+fn a_mention_in_text_neither_revives_nor_warns() {
+    let root = fixture();
+    let r = &root.path;
+    let out = trailmark(
+        r,
+        &["set", "OPEN-0001", "status=archived", "--why", "set aside"],
+    );
+    expect(&out, 0, "archive by hand");
+    // A later review, through trail, whose findings name it in prose.
+    expect(
+        &trailmark(r, &["add", "review", "--for", "LOOP-A1"]),
+        0,
+        "add review",
+    );
+    let part = |name: &str, text: &str| {
+        let path = r.join(format!("{name}.md"));
+        std::fs::write(&path, text).unwrap();
+        format!("{name}={}", path.display())
+    };
+    let parts = [
+        part("findings", "OPEN-0001 was archived, and that holds.\n"),
+        part("verdict", "go.\n"),
+        part("read-and-run-no-change", "The loop's report.\n"),
+        part("gates", "tests pass.\n"),
+        part("not-verified", "Nothing else.\n"),
+    ];
+    let mut args = vec![
+        "close",
+        "REV-A1",
+        "--verdict",
+        "go",
+        "--gates",
+        "tests pass",
+    ];
+    for p in &parts {
+        args.extend(["--part", p.as_str()]);
+    }
+    let out = trailmark(r, &args);
+    expect(&out, 0, "close the review");
+    assert!(!out.stderr.contains("revived"), "{}", out.stderr);
+    assert!(read(r, "store/open/0001.md").contains("status: archived"));
+    // The same mention written by hand, as a merge would bring it: no C25.
+    write(
+        r,
+        "store/discussions/0002.md",
+        "---\nid: DSC-0002\ntype: discussion\ntitle: A list\ndate: 2999-01-01\nstatus: open\nfrom: author\nareas: [app]\n---\nArchived: OPEN-0001.\n",
+    );
+    let out = trailmark(r, &["check"]);
+    expect(&out, 0, "check");
+    assert!(!out.stdout.contains("C25"), "{}", out.stdout);
+    // It is still a mention: relevance counts it.
+    let out = trailmark(r, &["relevance", "OPEN-0001"]);
+    expect(&out, 0, "relevance");
+    assert!(out.stdout.contains("DSC-0002"), "{}", out.stdout);
 }

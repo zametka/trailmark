@@ -209,6 +209,22 @@ pub fn refs_of(store: &Store, rec: &Record) -> BTreeSet<String> {
     out
 }
 
+/// The ids a record names in its link fields (`links`, `item`, `opened_by`, `learned`, …), not
+/// in its text. Only these bring an archived record back, and only these draw C25. A loop's
+/// report, a review or a note that mentions an archived record in its prose is telling a story
+/// about it (a list of what a sweep archived, a finding that names one), not depending on it:
+/// a mention in text revived what the report listed, so a report could not name its own
+/// work. A mention still counts as a signal of relevance (`refs_of`).
+pub fn field_refs_of(store: &Store, rec: &Record) -> BTreeSet<String> {
+    let me = rec.id_str();
+    scan::field_hits(store, rec)
+        .into_iter()
+        .filter(|hit| !hit.ambiguous)
+        .flat_map(|hit| hit.ids)
+        .filter(|id| *id != me)
+        .collect()
+}
+
 pub fn gather(store: &Store, today: &str) -> Signals {
     let s = &store.config.sunset;
     let window_start = days_before(today, s.window_days);
@@ -1169,7 +1185,7 @@ pub fn check_cited_after_archive(store: &Store) -> Vec<Problem> {
         if said <= earliest {
             continue;
         }
-        for id in refs_of(store, rec) {
+        for id in field_refs_of(store, rec) {
             let Some(archived_on) = when.get(&id) else {
                 continue;
             };
@@ -1200,8 +1216,8 @@ pub fn revive_new_refs(before: &Store, next: &mut Store) -> Vec<(String, String,
         if old.map(|r| r.raw == rec.raw).unwrap_or(false) || rec.status() == "archived" {
             continue;
         }
-        let was = old.map(|r| refs_of(before, r)).unwrap_or_default();
-        for id in refs_of(next, rec).difference(&was) {
+        let was = old.map(|r| field_refs_of(before, r)).unwrap_or_default();
+        for id in field_refs_of(next, rec).difference(&was) {
             let Some(target) = next.get(id) else { continue };
             if target.status() != "archived" {
                 continue;
@@ -1225,6 +1241,36 @@ pub fn revive_new_refs(before: &Store, next: &mut Store) -> Vec<(String, String,
     }
     if !out.is_empty() {
         next.invalidate();
+    }
+    out
+}
+
+/// The lines a write prints for an archived record that a new or changed record now names in
+/// its text only: the mention stays a mention, and the line says how to bring it back.
+pub fn mentioned_lines(before: &Store, after: &Store) -> String {
+    let mut out = String::new();
+    for rec in &after.records {
+        let old = before.records.iter().find(|r| r.rel == rec.rel);
+        if old.map(|r| r.raw == rec.raw).unwrap_or(false) || rec.status() == "archived" {
+            continue;
+        }
+        let was = old.map(|r| refs_of(before, r)).unwrap_or_default();
+        let fields = field_refs_of(after, rec);
+        for id in refs_of(after, rec).difference(&was) {
+            if fields.contains(id) {
+                continue;
+            }
+            let Some(target) = after.get(id) else {
+                continue;
+            };
+            if target.status() != "archived" || made_the_archive(after, target, rec) {
+                continue;
+            }
+            let me = rec.id_str();
+            out.push_str(&format!(
+                "{me} names {id} (archived) in its text, which leaves it archived; `{TM} link {me} {id}` or `{TM} set {id} --why \"<why>\"` brings it back\n"
+            ));
+        }
     }
     out
 }

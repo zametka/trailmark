@@ -78,14 +78,16 @@ An archived record leaves the open index (one line counts the archived ones, unl
 
 It is revived to `archived_from` when:
 
-- a new record cites it;
+- a new record names it in a link field (`links`, `item`, `opened_by`, `learned`, `review`, …): `--field links=ITEM-B1` on `add`;
 - `trailmark link` names it, on either side;
-- `trailmark close` writes a part that cites it;
+- `trailmark close` writes a field that names it;
 - `trailmark set` touches it. A note alone (`--why`, no `status=`) is enough.
 
-The write prints `revived ITEM-B1 (archived → queued)` on stderr. A queued item keeps its `order`, or goes to the end of the queue when it has none. A waiting item keeps its `waiting_on`. The run that archived a record, and records paired with that run, can cite it in their own report without reviving it.
+A record's text never revives. A loop's report that lists what a sweep archived, a review whose findings name an archived record, a note that says "OPEN-0001 stays archived": each tells a story about the record and does not depend on it. Before this rule, a report could not name its own work without bringing it back. The write that adds such a mention leaves the record archived and says so on stderr, with the `link` and the `set` that would bring it back. A mention still counts as a signal for relevance.
 
-A record that names an archived one by another road, such as a merge or a hand edit, revives nothing. `trailmark check` warns about it (C25) and names the `trailmark set` that brings it back. `trailmark relevance` on an archived record says what it would be back at its old status.
+The write prints `revived ITEM-B1 (archived → queued)` on stderr. A queued item keeps its `order`, or goes to the end of the queue when it has none. A waiting item keeps its `waiting_on`. The run that archived a record, and records paired with that run, can name it in their own fields without reviving it.
+
+A record whose field names an archived one, written by another road such as a merge or a hand edit, revives nothing. `trailmark check` warns about it (C25) and names the `trailmark set` that brings it back. A mention in text is no C25. `trailmark relevance` on an archived record says what it would be back at its old status.
 
 ## Partly done
 

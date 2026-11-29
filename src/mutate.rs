@@ -1122,7 +1122,8 @@ pub fn close(store: &Store, req: &CloseRequest) -> Result<(Store, Vec<String>), 
     }
     next.invalidate();
     let mut paths = vec![format!("{}/{rel}", store.config.store_rel)];
-    // A part that cites an archived record brings it back.
+    // A field the close writes (`review`, `learned`) that names an archived record brings it
+    // back; a part's text that mentions one does not (`sunset::field_refs_of`).
     for (rid, _, _) in crate::sunset::revive_new_refs(store, &mut next) {
         if let Some(other) = next.get(&rid) {
             paths.push(format!("{}/{}", store.config.store_rel, other.rel));

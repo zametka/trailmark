@@ -177,9 +177,10 @@ trailmark sunset [--dry-run] [--apply --by <id|author> [--without-git]] [--excep
   --without-git says to archive without them.
   Archived records keep their file and text, leave the open index and the item queue, show in
   `trailmark show` and `trailmark find --archived`, and come back to their earlier status when a
-  new record links to them or `trailmark set` touches them. `trailmark check` warns (C25) when a
-  record written after the archive names one and did not bring it back (a merge, a hand edit);
-  `trailmark set <id> --why \"<why>\"` brings it back, or leave it archived.
+  new record names them in a link field, `trailmark link` names them, or `trailmark set` touches
+  them. A mention in a record's text (a report, a finding) leaves them archived. `trailmark check`
+  warns (C25) when a field written after the archive names one and did not bring it back (a
+  merge, a hand edit); `trailmark set <id> --why \"<why>\"` brings it back, or leave it archived.
 
 The model (each a key of [sunset], with its default):
   window_days = 21   a touch, mention or commit counts when this recent
@@ -1100,6 +1101,7 @@ fn add(root: &Path, cmd: &Cmd, stdin: &str) -> Outcome {
                     }
                 }
                 stderr.push_str(&crate::sunset::revived_lines(&store, &next));
+                stderr.push_str(&crate::sunset::mentioned_lines(&store, &next));
                 if cmd.format() == "json" {
                     stdout = format!(
                         "{{\"id\":{},\"path\":{}}}\n",
@@ -1123,6 +1125,8 @@ fn add(root: &Path, cmd: &Cmd, stdin: &str) -> Outcome {
 fn with_revived(before: &Store, after: &Store, paths: Vec<String>) -> Outcome {
     let mut out = ok(paths.into_iter().map(|p| format!("{p}\n")).collect());
     out.stderr = crate::sunset::revived_lines(before, after);
+    out.stderr
+        .push_str(&crate::sunset::mentioned_lines(before, after));
     out
 }
 
