@@ -1268,7 +1268,7 @@ pub fn mentioned_lines(before: &Store, after: &Store) -> String {
             }
             let me = rec.id_str();
             out.push_str(&format!(
-                "{me} names {id} (archived) in its text, which leaves it archived; `{TM} link {me} {id}` or `{TM} set {id} --why \"<why>\"` brings it back\n"
+                "{me} names {id} (archived) in its text, which leaves it archived; `{TM} link {me} {id} --rel links` or `{TM} set {id} --why \"<why>\"` brings it back\n"
             ));
         }
     }

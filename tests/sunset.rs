@@ -438,7 +438,9 @@ fn a_new_link_a_new_record_or_a_set_brings_it_back() {
     assert!(
         out.stderr
             .contains("DSC-0002 names ITEM-A1 (archived) in its text")
-            && out.stderr.contains("trailmark link DSC-0002 ITEM-A1"),
+            && out
+                .stderr
+                .contains("trailmark link DSC-0002 ITEM-A1 --rel links"),
         "{}",
         out.stderr
     );
@@ -1067,10 +1069,11 @@ fn a_revived_record_returns_to_its_exact_status() {
         out.stderr
     );
     assert!(read(&root.path, "store/items/D1.md").contains("status: archived"));
-    let out = trailmark(
-        &root.path,
-        &["link", "LOOP-B1", "ITEM-D1", "--rel", "links"],
-    );
+    // The command the line names is the one that brings it back: `link` refuses without --rel.
+    let said = "trailmark link LOOP-B1 ITEM-D1 --rel links";
+    assert!(out.stderr.contains(said), "{}", out.stderr);
+    let args: Vec<&str> = said.split(' ').skip(1).collect();
+    let out = trailmark(&root.path, &args);
     expect(&out, 0, "link");
     assert!(
         out.stderr.contains("revived ITEM-D1 (archived → waiting)"),
