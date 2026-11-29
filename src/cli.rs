@@ -140,7 +140,8 @@ const SUNSET_HELP: &str = "trailmark relevance <id>… [--today YYYY-MM-DD]
   the commits that cite it, and its neighbours (the records it links and that link it), each with
   its points, then the score and the verdict. Settings: [sunset] in trail.toml.
 
-trailmark sunset [--dry-run] [--apply --by <id|author>] [--except <id,id>] [--today YYYY-MM-DD]
+trailmark sunset [--dry-run] [--apply --by <id|author> [--without-git]] [--except <id,id>]
+                 [--today YYYY-MM-DD]
   Lists the item and open records that could be archived, in three groups:
     clear       score 0, older than the window, no unfinished or archived neighbour, at least
                 one neighbour finished after it was written that is not where it came from
@@ -151,6 +152,9 @@ trailmark sunset [--dry-run] [--apply --by <id|author>] [--except <id,id>] [--to
     keep        a live neighbour, or a score at or above [sunset] keep.
   --dry-run is the default; nothing is written without --apply. Time alone never archives, and
   a live neighbour always keeps a record.
+  The commit signals need the root (where trail.toml is) to be the top of a git work tree.
+  Without them more records look clear: the dry run warns, and --apply refuses (exit 7) unless
+  --without-git says to archive without them.
   Archived records keep their file and text, leave the open index and the item queue, show in
   `trailmark show` and `trailmark find --archived`, and come back to their earlier status when a
   new record links to them or `trailmark set` touches them. `trailmark check` warns (C15) when a
@@ -389,7 +393,7 @@ fn flags_of(name: &str) -> Option<&'static [&'static str]> {
         "retire" => &["why", "by"],
         "set" => &["why", "by", "rest"],
         "relevance" => &["today"],
-        "sunset" => &["apply", "dry-run", "by", "except", "today"],
+        "sunset" => &["apply", "dry-run", "by", "except", "today", "without-git"],
         "figure" => &["add", "drop"],
         "tag" => &["add", "drop"],
         "reserve" => &["for"],
@@ -450,6 +454,7 @@ fn is_bool(name: &str) -> bool {
             | "all"
             | "help"
             | "apply"
+            | "without-git"
             | "archived"
     )
 }
@@ -1189,6 +1194,25 @@ fn sunset_cmd(root: &Path, cmd: &Cmd) -> Outcome {
         },
     };
     let sig = sunset::gather(&store, &today);
+    // Without git, the commits that name a record or changed its file are not counted, and
+    // more records look clear: an archive on that reading has to be asked for by name.
+    let git_warning = sig.git_absent.as_ref().map(|why| {
+        format!(
+            "warning: no git signals: {why}. Commits that name a record, and commits that \
+             changed its file, are not counted, so more records look clear than they would with \
+             git. To count them, run trailmark where trail.toml is at the top of a git work \
+             tree; to archive without them, pass --without-git.\n"
+        )
+    });
+    if apply && !cmd.bools.contains("without-git") {
+        if let Some(warning) = &git_warning {
+            return Outcome {
+                code: 7,
+                stdout: String::new(),
+                stderr: format!("sunset --apply refused, nothing written. {warning}"),
+            };
+        }
+    }
     let mut all: Vec<sunset::Assessment> = store
         .records
         .iter()
@@ -1213,12 +1237,12 @@ fn sunset_cmd(root: &Path, cmd: &Cmd) -> Outcome {
         sig.window_start,
         today,
         s.keep,
-        if sig.git {
-            ""
-        } else {
-            "; no git history here, so no commit signals"
-        }
+        if sig.git() { "" } else { "; NO GIT SIGNALS" }
     );
+    if let Some(warning) = &git_warning {
+        stdout.push('\n');
+        stdout.push_str(warning);
+    }
     let mut clear_ids = Vec::new();
     for (v, head) in [
         (
@@ -1242,7 +1266,12 @@ fn sunset_cmd(root: &Path, cmd: &Cmd) -> Outcome {
         }
     }
     let Some(by_id) = by_id.filter(|_| apply) else {
-        return ok(stdout);
+        // On stderr as well: a dry run read by a script or an agent keeps the warning in view.
+        return Outcome {
+            code: 0,
+            stdout,
+            stderr: git_warning.unwrap_or_default(),
+        };
     };
     let mut next = store.clone();
     for a in all.iter().filter(|a| clear_ids.contains(&a.id)) {

@@ -230,7 +230,7 @@ fn relevance_prints_every_signal_and_the_verdict() {
         "{t}"
     );
     assert!(t.contains("finished after it: LOOP-A1 (done)"), "{t}");
-    assert!(t.contains("no git history here"), "{t}");
+    assert!(t.contains("(no git signals)"), "{t}");
 
     let out = trailmark(
         &root.path,
@@ -312,7 +312,15 @@ fn apply_archives_the_clear_group_only_and_check_accepts_it() {
     expect(&out, 2, "a later today is for a dry run");
     let out = trailmark(
         &root.path,
-        &["sunset", "--apply", "--by", "author", "--today", TODAY],
+        &[
+            "sunset",
+            "--apply",
+            "--by",
+            "author",
+            "--without-git",
+            "--today",
+            TODAY,
+        ],
     );
     expect(&out, 0, "apply");
     assert!(out.stdout.contains("archived 2 records"), "{}", out.stdout);
@@ -366,7 +374,15 @@ fn except_leaves_a_clear_record_alone() {
     let out = trailmark(
         &root.path,
         &[
-            "sunset", "--apply", "--by", "author", "--except", "ITEM-A1", "--today", TODAY,
+            "sunset",
+            "--apply",
+            "--by",
+            "author",
+            "--without-git",
+            "--except",
+            "ITEM-A1",
+            "--today",
+            TODAY,
         ],
     );
     expect(&out, 0, "apply");
@@ -381,7 +397,15 @@ fn a_new_link_a_new_record_or_a_set_brings_it_back() {
     expect(
         &trailmark(
             &root.path,
-            &["sunset", "--apply", "--by", "author", "--today", TODAY],
+            &[
+                "sunset",
+                "--apply",
+                "--by",
+                "author",
+                "--without-git",
+                "--today",
+                TODAY,
+            ],
         ),
         0,
         "apply",
@@ -848,7 +872,15 @@ fn the_archive_and_the_run_that_made_it_are_not_signals() {
     );
     let out = trailmark(
         &root.path,
-        &["sunset", "--apply", "--by", "LOOP-S1", "--today", TODAY],
+        &[
+            "sunset",
+            "--apply",
+            "--by",
+            "LOOP-S1",
+            "--without-git",
+            "--today",
+            TODAY,
+        ],
     );
     expect(&out, 0, "apply");
     // The run's report names what it archived (its own close, written by hand here).
@@ -1114,7 +1146,15 @@ fn configured_ids_archive_split_and_revive() {
     );
     let out = trailmark(
         r,
-        &["sunset", "--apply", "--by", "author", "--today", TODAY],
+        &[
+            "sunset",
+            "--apply",
+            "--by",
+            "author",
+            "--without-git",
+            "--today",
+            TODAY,
+        ],
     );
     expect(&out, 0, "apply");
     assert!(read(r, "store/items/A1.md").contains("status: archived"));
@@ -1228,4 +1268,172 @@ fn time_alone_never_archives() {
         "{}",
         out.stdout
     );
+}
+
+/// A store committed once, on a day before the window: git answers and nothing is recent.
+fn commit_all(r: &Path) {
+    git(r, &["init", "-q"], "2026-05-01");
+    git(r, &["add", "-A"], "2026-05-01");
+    git(r, &["commit", "-q", "-m", "the store"], "2026-05-01");
+}
+
+#[test]
+fn without_git_the_dry_run_warns_and_apply_refuses() {
+    let root = fixture();
+    let r = &root.path;
+    let before = read(r, "store/items/A1.md");
+    let out = trailmark(r, &["sunset", "--today", TODAY]);
+    expect(&out, 0, "the dry run still runs");
+    let t = &out.stdout;
+    // Under the header, before the groups, and on stderr: not a clause at the end of a line.
+    let warning = t.find("warning: no git signals:").expect(t);
+    assert!(warning < t.find("## Clear").unwrap(), "{t}");
+    assert!(t.contains("is not in a git work tree"), "{t}");
+    assert!(t.contains("more records look clear"), "{t}");
+    assert!(t.contains("--without-git"), "{t}");
+    assert!(
+        out.stderr.contains("warning: no git signals:"),
+        "{}",
+        out.stderr
+    );
+    let out = trailmark(r, &["relevance", "ITEM-A1", "--today", TODAY]);
+    assert!(
+        out.stdout.contains("(no git signals)")
+            && out
+                .stdout
+                .contains("is not in a git work tree; commits that changed its file"),
+        "{}",
+        out.stdout
+    );
+
+    let out = trailmark(
+        r,
+        &["sunset", "--apply", "--by", "author", "--today", TODAY],
+    );
+    expect(&out, 7, "apply refuses without git signals");
+    assert!(out.stdout.is_empty(), "{}", out.stdout);
+    let e = &out.stderr;
+    assert!(e.contains("refused, nothing written"), "{e}");
+    assert!(e.contains("is not in a git work tree"), "{e}");
+    assert!(e.contains("top of a git work tree"), "{e}");
+    assert!(e.contains("--without-git"), "{e}");
+    assert_eq!(read(r, "store/items/A1.md"), before);
+
+    // Asked for by name, it archives, and the evidence says the commits were not read.
+    let out = trailmark(
+        r,
+        &[
+            "sunset",
+            "--apply",
+            "--by",
+            "author",
+            "--without-git",
+            "--today",
+            TODAY,
+        ],
+    );
+    expect(&out, 0, "apply --without-git");
+    assert!(
+        out.stdout.contains("warning: no git signals:"),
+        "{}",
+        out.stdout
+    );
+    assert!(out.stdout.contains("archived 2 records"), "{}", out.stdout);
+    let a1 = read(r, "store/items/A1.md");
+    assert!(a1.contains("status: archived"), "{a1}");
+    assert!(
+        a1.contains("- Commits: not read; there were no git signals."),
+        "{a1}"
+    );
+    // No local path goes into the record.
+    assert!(!a1.contains(&r.display().to_string()), "{a1}");
+    expect(&trailmark(r, &["check"]), 0, "check");
+}
+
+#[test]
+fn apply_refuses_when_the_root_is_not_the_top_of_the_work_tree() {
+    let root = fixture();
+    let r = &root.path;
+    // The repository is one level up; trail.toml and the store live in `inner/`.
+    std::fs::create_dir_all(r.join("inner")).unwrap();
+    for name in ["trail.toml", "store"] {
+        std::fs::rename(r.join(name), r.join("inner").join(name)).unwrap();
+    }
+    commit_all(r);
+    let inner = r.join("inner");
+    let out = trailmark(&inner, &["sunset", "--today", TODAY]);
+    expect(&out, 0, "dry run");
+    assert!(
+        out.stdout
+            .contains("(where trail.toml is) is not the top of its git work tree"),
+        "{}",
+        out.stdout
+    );
+    let out = trailmark(
+        &inner,
+        &["sunset", "--apply", "--by", "author", "--today", TODAY],
+    );
+    expect(&out, 7, "apply refuses");
+    assert!(
+        out.stderr.contains("not the top of its git work tree")
+            && out.stderr.contains("--without-git"),
+        "{}",
+        out.stderr
+    );
+    assert!(!read(&inner, "store/items/A1.md").contains("archived"));
+}
+
+#[test]
+fn at_the_top_of_the_work_tree_apply_needs_no_flag() {
+    let root = fixture();
+    let r = &root.path;
+    commit_all(r);
+    let out = trailmark(r, &["sunset", "--today", TODAY]);
+    expect(&out, 0, "dry run");
+    assert!(!out.stdout.contains("no git signals"), "{}", out.stdout);
+    assert!(out.stderr.is_empty(), "{}", out.stderr);
+    let out = trailmark(
+        r,
+        &["sunset", "--apply", "--by", "author", "--today", TODAY],
+    );
+    expect(&out, 0, "apply");
+    assert!(out.stdout.contains("archived 2 records"), "{}", out.stdout);
+    let a1 = read(r, "store/items/A1.md");
+    assert!(
+        a1.contains("- Commits citing it inside the window: 0."),
+        "{a1}"
+    );
+}
+
+#[test]
+fn apply_refuses_when_git_is_not_on_the_path() {
+    let root = fixture();
+    let r = &root.path;
+    commit_all(r);
+    let empty = r.join("no-tools");
+    std::fs::create_dir_all(&empty).unwrap();
+    let run = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_trailmark"))
+            .arg("--root")
+            .arg(r)
+            .args(args)
+            .env("PATH", &empty)
+            .output()
+            .unwrap()
+    };
+    let out = run(&["sunset", "--today", TODAY]);
+    assert_eq!(out.status.code(), Some(0));
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        stdout.contains("warning: no git signals: git is not installed, or not on PATH"),
+        "{stdout}"
+    );
+    let out = run(&["sunset", "--apply", "--by", "author", "--today", TODAY]);
+    assert_eq!(out.status.code(), Some(7));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        stderr.contains("git is not installed") && stderr.contains("--without-git"),
+        "{stderr}"
+    );
+    assert!(!read(r, "store/items/A1.md").contains("archived"));
 }

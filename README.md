@@ -155,7 +155,7 @@ A loop's numbers live in `docs/records/reservations/<id>.toml`, and in a ledger 
 
 ## Relevance and sunset
 
-Items and open items pile up. `trailmark relevance <id>` scores how connected one still is, from four named signals: its own recent touch, recent records that cite it, recent commits that name it, and live neighbours. `trailmark sunset` sorts the items and open items into clear, borderline and keep, and writes nothing. `trailmark sunset --apply --by <id>` archives the clear group only.
+Items and open items pile up. `trailmark relevance <id>` scores how connected one still is, from four named signals: its own recent touch, recent records that cite it, recent commits that name it, and live neighbours. `trailmark sunset` sorts the items and open items into clear, borderline and keep, and writes nothing. `trailmark sunset --apply --by <id>` archives the clear group only. It refuses when the git signals are absent, because more records then look clear: run it where `trail.toml` is at the top of the git work tree, or pass `--without-git`.
 
 A record is clear when nothing recent touched or named it, nothing around it is unfinished, at least one neighbour finished after it was written, and no guard holds it. Time alone never archives, and a live neighbour always keeps a record. The guards are a status (`waiting`), a field (`owner=author`, `severity=high`), title words, a citation in code, and a rule or decision in force that names the record.
 

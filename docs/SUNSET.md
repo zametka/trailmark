@@ -16,6 +16,7 @@ trailmark relevance OPEN-0001          # every signal, its points, the score and
 trailmark sunset                       # dry run: clear, borderline, keep
 trailmark sunset --apply --by LOOP-B2  # archive the clear group
 trailmark sunset --apply --by author --except ITEM-B1,OPEN-0004
+trailmark sunset --apply --by author --without-git   # no git here: archive without the commit signals
 trailmark set ITEM-B1 status=archived --why "the till it was for is gone"
 trailmark set ITEM-B1 status=done --why "the till prints" --rest "the card reader"
 trailmark find --status archived       # or any search with --archived
@@ -49,7 +50,7 @@ A follow-up's own loop always closes, so that closing says nothing about anyone 
 
 Mentions, commits and live neighbours each count at most `cap = 3` times. A commit that changes more than `bulk_commit_files = 25` record files is a sweep, and it is not a touch of each one. Archiving is not a touch either: the archive's own status note and `## Sunset` part are not signals.
 
-The git signals, the commits and a commit as a touch, need the root (where `trail.toml` is) to be the top of a git work tree. Elsewhere they are absent, and both commands say so in their output.
+The git signals, the commits and a commit as a touch, need the root (where `trail.toml` is) to be the top of a git work tree, and `git` on `PATH`. Elsewhere they are absent, and an absent signal scores nothing, so more records look clear. Both commands say so and why: `relevance` on its commits line, the `sunset` dry run in a warning under its header and on stderr. `sunset --apply` then refuses, writes nothing, and exits 7. Run it where the root is the top of the work tree, or pass `--without-git` to archive without the git signals. The `## Sunset` part of a record archived that way says the commits were not read.
 
 ## The verdict
 

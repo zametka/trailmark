@@ -148,8 +148,15 @@ pub struct Signals {
     code: BTreeMap<String, Vec<String>>,
     /// Id → the records paired with it through `pair_fields`, both ways.
     pairs: BTreeMap<String, BTreeSet<String>>,
-    /// Whether git answered (outside a repository the git signals are absent, and say so).
-    pub git: bool,
+    /// Why the git signals are absent (git missing, or the root not the top of a work tree),
+    /// or `None` when git answered. Absent signals make more records look clear.
+    pub git_absent: Option<String>,
+}
+
+impl Signals {
+    pub fn git(&self) -> bool {
+        self.git_absent.is_none()
+    }
 }
 
 /// A record's body without its `## Sunset` parts: the evidence an archive wrote names the
@@ -254,7 +261,11 @@ pub fn gather(store: &Store, today: &str) -> Signals {
         elsewhere,
         code,
         pairs,
-        git: git_files && git_log,
+        git_absent: if git_files && git_log {
+            None
+        } else {
+            Some(crate::gitinfo::why_absent(&store.root))
+        },
     }
 }
 
@@ -871,16 +882,17 @@ pub fn render(store: &Store, sig: &Signals, a: &Assessment) -> String {
             .collect();
         out.push_str(&format!("              {}\n", list_cut(&lines, 6)));
     }
-    let git = if sig.git {
-        ""
-    } else {
-        " (no git history here)"
-    };
     out.push_str(&format!(
-        "  commits     {} citing it inside the window{git}   {}\n",
+        "  commits     {} citing it inside the window{}   {}\n",
         a.commits.len(),
+        if sig.git() { "" } else { " (no git signals)" },
         pts("commits")
     ));
+    if let Some(why) = &sig.git_absent {
+        out.push_str(&format!(
+            "              {why}; commits that changed its file are not read either, so the score may be too low\n"
+        ));
+    }
     if !a.commits.is_empty() {
         let lines: Vec<String> = a.commits.iter().map(|(h, d)| format!("{h} {d}")).collect();
         out.push_str(&format!("              {}\n", list_cut(&lines, 6)));
@@ -971,10 +983,14 @@ pub fn evidence(store: &Store, sig: &Signals, a: &Assessment, why: &str, by: &st
         a.mentions.len(),
         plural(a.mentions.len())
     ));
-    out.push_str(&format!(
-        "- Commits citing it inside the window: {}.\n",
-        a.commits.len()
-    ));
+    match &sig.git_absent {
+        None => out.push_str(&format!(
+            "- Commits citing it inside the window: {}.\n",
+            a.commits.len()
+        )),
+        // The reason names local paths, which do not belong in a record.
+        Some(_) => out.push_str("- Commits: not read; there were no git signals.\n"),
+    }
     let named: Vec<String> = a
         .neighbours
         .iter()

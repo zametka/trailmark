@@ -92,3 +92,37 @@ pub fn has_commit(root: &Path, hash: &str) -> bool {
         .map(|s| s.success())
         .unwrap_or(false)
 }
+
+/// Why git reads give nothing at `root`, in words a person can act on. Only asked after a
+/// read came back empty, so the last case is a repository git could not read history from.
+pub fn why_absent(root: &Path) -> String {
+    let shown = std::fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());
+    let shown = shown.display();
+    let runs = Command::new("git")
+        .arg("--version")
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false);
+    if !runs {
+        return "git is not installed, or not on PATH".to_string();
+    }
+    let top = Command::new("git")
+        .arg("-C")
+        .arg(root)
+        .args(["rev-parse", "--show-toplevel"])
+        .stderr(Stdio::null())
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+        .filter(|t| !t.is_empty());
+    let Some(top) = top else {
+        return format!("{shown} is not in a git work tree");
+    };
+    if !own_repo(root) {
+        return format!("{shown} (where trail.toml is) is not the top of its git work tree, {top}");
+    }
+    "git log read nothing here (a repository with no commits yet?)".to_string()
+}
