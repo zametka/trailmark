@@ -1139,8 +1139,8 @@ fn made_the_archive(store: &Store, target: &Record, by: &Record) -> bool {
     })
 }
 
-/// A record written after an archive that names the archived record did not bring it back
-/// when it came by another road (a merge, a branch that knew it open, a hand edit): `check`
+/// C25: a record written after an archive that names the archived record did not bring it
+/// back when it came by another road (a merge, a branch that knew it open, a hand edit): `check`
 /// says so, with the command that does.
 pub fn check_cited_after_archive(store: &Store) -> Vec<Problem> {
     let mut when: BTreeMap<String, String> = BTreeMap::new();
@@ -1177,11 +1177,11 @@ pub fn check_cited_after_archive(store: &Store) -> Vec<Problem> {
             };
             if said > *archived_on && !made_the_archive(store, target, rec) {
                 out.push(Problem::warning(
-                    "C15",
+                    "C25",
                     rec.rel.clone(),
                     0,
                     format!(
-                        "cites {id} (archived {archived_on}); written after, it did not bring it back: trailmark set {id} --why \"<why>\" does, or leave it archived"
+                        "cites {id}, archived {archived_on}; written after the archive, it did not bring it back (a merge or a hand edit): trailmark set {id} --why \"<why>\" brings it back, or leave it archived if the mention needs nothing"
                     ),
                 ));
             }

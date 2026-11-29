@@ -157,8 +157,9 @@ trailmark sunset [--dry-run] [--apply --by <id|author> [--without-git]] [--excep
   --without-git says to archive without them.
   Archived records keep their file and text, leave the open index and the item queue, show in
   `trailmark show` and `trailmark find --archived`, and come back to their earlier status when a
-  new record links to them or `trailmark set` touches them. `trailmark check` warns (C15) when a
-  record written after the archive names one and did not bring it back (a merge, a hand edit).
+  new record links to them or `trailmark set` touches them. `trailmark check` warns (C25) when a
+  record written after the archive names one and did not bring it back (a merge, a hand edit);
+  `trailmark set <id> --why \"<why>\"` brings it back, or leave it archived.
 
 The model (each a key of [sunset], with its default):
   window_days = 21   a touch, mention or commit counts when this recent

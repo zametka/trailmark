@@ -902,7 +902,7 @@ fn the_archive_and_the_run_that_made_it_are_not_signals() {
     assert!(!t.contains("live: LOOP-S1"), "{t}");
     assert!(t.contains("0 dated inside the window"), "{t}");
     assert!(t.contains("back as open it would be"), "{t}");
-    // The run's own report is no C15; a record written later by hand, which revived nothing, is
+    // The run's own report is no C25; a record written later by hand, which revived nothing, is
     // (the archive note carries the day it was written, not --today: a far date is "later").
     let out = trailmark(&root.path, &["check"]);
     expect(&out, 0, "check");
@@ -915,7 +915,9 @@ fn the_archive_and_the_run_that_made_it_are_not_signals() {
     let out = trailmark(&root.path, &["check"]);
     expect(&out, 0, "check warns, no error");
     assert!(
-        out.stdout.contains("cites OPEN-0001 (archived ")
+        out.stdout.contains("C25")
+            && !out.stdout.contains("C15")
+            && out.stdout.contains("cites OPEN-0001, archived ")
             && out.stdout.contains("trailmark set OPEN-0001 --why"),
         "{}",
         out.stdout
@@ -1436,4 +1438,48 @@ fn apply_refuses_when_git_is_not_on_the_path() {
         "{stderr}"
     );
     assert!(!read(r, "store/items/A1.md").contains("archived"));
+}
+
+#[test]
+fn citing_an_archived_record_is_c25_and_not_c15() {
+    let root = fixture();
+    let r = &root.path;
+    let out = trailmark(
+        r,
+        &["set", "OPEN-0001", "status=archived", "--why", "set aside"],
+    );
+    expect(&out, 0, "archive by hand");
+    // Written after the archive by hand, as a merge would bring it: it revived nothing.
+    write(
+        r,
+        "store/discussions/0002.md",
+        "---\nid: DSC-0002\ntype: discussion\ntitle: The follow-up again\ndate: 2999-01-01\nstatus: open\nfrom: author\nareas: [app]\n---\nOPEN-0001 matters after all.\n",
+    );
+    let out = trailmark(r, &["check"]);
+    expect(&out, 0, "a warning, not an error");
+    let lines: Vec<&str> = out
+        .stdout
+        .lines()
+        .filter(|l| l.contains("OPEN-0001"))
+        .collect();
+    assert_eq!(lines.len(), 1, "{}", out.stdout);
+    assert!(
+        lines[0].starts_with("discussions/0002.md: C25 warning: cites OPEN-0001, archived "),
+        "{}",
+        out.stdout
+    );
+    assert!(!out.stdout.contains("C15"), "{}", out.stdout);
+    let out = trailmark(r, &["check", "--format", "json"]);
+    assert!(
+        out.stdout.contains(r#""code":"C25""#) && out.stdout.contains(r#""severity":"warning""#),
+        "{}",
+        out.stdout
+    );
+    // The help names the code and the way back.
+    let out = trailmark::run(&["help".to_string(), "sunset".to_string()], "");
+    assert!(
+        out.stdout.contains("warns (C25)") && !out.stdout.contains("C15"),
+        "{}",
+        out.stdout
+    );
 }

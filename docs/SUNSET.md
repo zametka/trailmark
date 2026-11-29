@@ -85,7 +85,7 @@ It is revived to `archived_from` when:
 
 The write prints `revived ITEM-B1 (archived → queued)` on stderr. A queued item keeps its `order`, or goes to the end of the queue when it has none. A waiting item keeps its `waiting_on`. The run that archived a record, and records paired with that run, can cite it in their own report without reviving it.
 
-A record that names an archived one by another road, such as a merge or a hand edit, revives nothing. `trailmark check` warns about it (C15) and names the `trailmark set` that brings it back. `trailmark relevance` on an archived record says what it would be back at its old status.
+A record that names an archived one by another road, such as a merge or a hand edit, revives nothing. `trailmark check` warns about it (C25) and names the `trailmark set` that brings it back. `trailmark relevance` on an archived record says what it would be back at its old status.
 
 ## Partly done
 

@@ -1,4 +1,4 @@
-//! Checker rules C01–C24.
+//! Checker rules C01–C25.
 //!
 //! Two deviations keep `trailmark check` able to pass while records exist and the
 //! old documents are still in the tree: C18 runs only when `trail.toml` has
