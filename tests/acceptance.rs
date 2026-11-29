@@ -6028,6 +6028,8 @@ fn the_command_a_project_runs_is_the_name_it_reads() {
     let core = std::fs::read_to_string(index.join("core.md")).unwrap();
     assert!(core.starts_with("<!-- kit:generated"), "{core}");
     assert!(core.contains("kit find <words>"), "{core}");
+    let ignore = std::fs::read_to_string(index.join(".gitignore")).unwrap();
+    assert!(ignore.contains("`kit index` rebuilds them"), "{ignore}");
     expect(
         &trailmark(&root.path, &["check"]),
         0,

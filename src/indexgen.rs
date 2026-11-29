@@ -403,9 +403,10 @@ pub fn plan(store: &Store) -> Result<Vec<Planned>, Vec<Over>> {
 }
 
 /// `index/.gitignore` when the indexes are not committed: the directory ignores everything
-/// in it, itself included.
-pub const IGNORE_ALL: &[u8] =
-    b"# trailmark's indexes are a local cache (commit_index = false); `trailmark index` rebuilds them\n*\n";
+/// in it, itself included. The command that rebuilds them is the project's name for it.
+pub fn ignore_all() -> String {
+    format!("# trailmark's indexes are a local cache (commit_index = false); `{TM} index` rebuilds them\n*\n")
+}
 
 pub fn write_to(store: &Store, store_dir: &Path) -> Result<Vec<Planned>, IndexFail> {
     let key = (!store.config.commit_index).then(|| cache_key(store));
@@ -428,7 +429,7 @@ fn write_with(
     // A local cache ignores itself, so a repository needs no `.gitignore` line for it and
     // `git add <store>` never stages it.
     if !store.config.commit_index {
-        util::write_atomic(&index.join(".gitignore"), IGNORE_ALL)
+        util::write_atomic(&index.join(".gitignore"), ignore_all().as_bytes())
             .map_err(|e| IndexFail::Io(format!("index/.gitignore: {e}")))?;
         keep.insert("index/.gitignore".to_string());
         // The key goes last (below), so a rebuild cut short leaves a stale key, never a
