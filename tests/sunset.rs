@@ -1588,3 +1588,52 @@ fn a_mention_in_text_neither_revives_nor_warns() {
     expect(&out, 0, "relevance");
     assert!(out.stdout.contains("DSC-0002"), "{}", out.stdout);
 }
+
+/// Low open items spread over many area sets fold into one line per set; when those
+/// lines alone overflow the budget, they fold into a single count, and the index is
+/// still written with every owner's item and every medium or high one listed.
+#[test]
+fn low_items_over_many_area_sets_fold_into_one_line() {
+    let root = fixture();
+    let areas = ["b", "c", "d", "e", "f", "g"];
+    let mut toml = TOML.to_string();
+    for area in areas {
+        toml = toml.replace(
+            "[sunset]",
+            &format!("{area} = {{ keywords = [\"{area}word\"], paths = [] }}\n\n[sunset]"),
+        );
+    }
+    for (i, area) in areas.iter().enumerate() {
+        let n = format!("{:04}", i + 5);
+        let rec = open(
+            &n,
+            &format!("A small thing in {area}"),
+            "2026-06-20",
+            "next-loop",
+        )
+        .replace("areas: [app]", &format!("areas: [app, {area}]"));
+        write(&root.path, &format!("store/open/{n}.md"), &rec);
+    }
+    // The smallest budget the index fits in: there the low items are one line.
+    let mut fitted = None;
+    for budget in (20..600).step_by(2) {
+        let with_budget = toml.replace(
+            "[sunset]",
+            &format!("[budgets]\nopen_index = {budget}\n\n[sunset]"),
+        );
+        write(&root.path, "trail.toml", &with_budget);
+        if trailmark(&root.path, &["index"]).code == 0 {
+            fitted = Some(read(&root.path, "store/index/open.md"));
+            break;
+        }
+    }
+    let open = fitted.expect("the index fits some budget");
+    assert!(
+        open.contains("OPEN-0002"),
+        "the author's item is listed\n{open}"
+    );
+    assert!(
+        open.contains("low open items (") && !open.contains("low open items in"),
+        "folded into one line\n{open}"
+    );
+}

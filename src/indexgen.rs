@@ -904,18 +904,28 @@ fn fit_open(store: &Store) -> Option<(String, usize)> {
         r.fm.get_str("owner") == Some("author")
             || matches!(r.fm.get_str("severity"), Some("high" | "medium"))
     });
-    let body = open_body(&listed, &rest) + &archived_line(archived);
-    if finish("open", "", &body, budget, listed.len()).is_ok() {
-        return Some((body, listed.len()));
+    // The low items folded by area, then (when their area lines alone overflow: a store
+    // whose low items span many area sets) folded into one line; the archived count
+    // first with each, then without. The archived count is a convenience: it never
+    // pushes the index over its budget (`trailmark find --status archived` lists them
+    // all the same).
+    for by_area in [true, false] {
+        let body = open_body_folding(&listed, &rest, by_area);
+        for with_archived in [true, false] {
+            if !with_archived && archived == 0 {
+                continue;
+            }
+            let body = if with_archived {
+                body.clone() + &archived_line(archived)
+            } else {
+                body.clone()
+            };
+            if finish("open", "", &body, budget, listed.len()).is_ok() {
+                return Some((body, listed.len()));
+            }
+        }
     }
-    // The archived count is a convenience: it never pushes the index over its budget
-    // (`trailmark find --status archived` lists them all the same).
-    let body = open_body(&listed, &rest);
-    if archived > 0 && finish("open", "", &body, budget, listed.len()).is_ok() {
-        Some((body, listed.len()))
-    } else {
-        None
-    }
+    None
 }
 
 /// Archived open items are not listed; one line says where they are.
@@ -946,6 +956,12 @@ fn open_key(rec: &Record) -> (u8, u8, String, String) {
 }
 
 fn open_body(listed: &[&Record], folded: &[&Record]) -> String {
+    open_body_folding(listed, folded, true)
+}
+
+/// The listed items one per line, then the folded ones as counts: one line per area set
+/// (`by_area`), or a single line for all of them.
+fn open_body_folding(listed: &[&Record], folded: &[&Record], by_area: bool) -> String {
     let mut body = String::from("# Open items\n\n");
     for rec in listed {
         let sev = rec.fm.get_str("severity").unwrap_or("");
@@ -956,7 +972,12 @@ fn open_body(listed: &[&Record], folded: &[&Record]) -> String {
             one_line(rec.title())
         ));
     }
-    if !folded.is_empty() {
+    if !folded.is_empty() && !by_area {
+        body.push_str(&format!(
+            "{} low open items ({TM} find --type open --status open)\n",
+            folded.len()
+        ));
+    } else if !folded.is_empty() {
         let mut by_area: BTreeMap<String, usize> = BTreeMap::new();
         for rec in folded {
             let areas = rec.areas();
